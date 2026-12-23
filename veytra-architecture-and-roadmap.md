@@ -64,3 +64,28 @@ Written for children aged 8 and 10 with very little drumming. One new skill per 
 - New optional lesson fields: `skill` (the "New skill" line) and `names` (plain names for patterns).
 - Service worker cache is `veytra-v8`.
 - Levels 2 onward are still the earlier lessons and will be reworked after the level 1 play test.
+
+## Restyle and open mode (23 Dec 2026)
+
+- The look now follows Mills Maths Tools: a navy board (header, "up next" card, player page and the whole play screen), sun-yellow main buttons, the rainbow rule, white rounded cards on a pale background, and Inter for all text (`fonts/inter-latin-wght-normal.woff2`, SIL Open Font Licence). The Unbounded and Atkinson files in `fonts/` are no longer used and can be deleted.
+- `css/styles.css` is driven by tokens at the top. Light pages use the `:root` set; anything inside `.board`, `.play` or `.topbar` gets the navy set.
+- Open mode: a small checkbox at the bottom of the home screen (also in Kit and settings) sets `settings.unlockAll`, which unlocks every lesson. An "Open mode" chip shows in the header while it is on. Meant for development.
+- Service worker cache is `veytra-v9`.
+
+## The full beginner course and teaching screens (23 Dec 2026)
+
+Written for any beginner, not one age group. 37 lessons in 5 levels, each level ending in a song:
+
+1. Meet the kit (8): finding drums, counting, rests, kick, boom chick, crash, hi-hat "ands"; song Kit parade.
+2. First grooves (7): three at once, hand and foot, two hands, the rock beat, crash landing, first fill; song Your first rock beat.
+3. Build the beat (7): extra kick, pop groove, swap the beat, ride, hat to ride, stop and start; song Backbeat boulevard.
+4. Around the toms (8): tom tour, tom slide, floor tom beat, short fill, groove and fill, sixteenths, big finish; song Tom thunder.
+5. New feels (7): kick on every count, four on the floor, half-time, gear change, fast hats, two-bar beat; song Encore.
+
+- All 22 earlier lesson ids are kept, so stars carry over. Some lessons moved level or changed content (Encore is now a full song).
+- Every lesson has a `skill` line. Shared bar patterns (XK, POP, RIDE, HALF, fills) are constants at the top of `js/lessons.js`.
+- Play screen: the highway only draws lanes for the drums the lesson uses (`Highway.lanes`). On-screen pads do the same.
+- Lesson page: a kit picture with only the drums in use coloured in (`kitSvg(used)`).
+- Home: each level is a guided path of lesson cards with the skill as a one-line description.
+- Not done: accents (loud and soft) need hit-strength scoring in the engine; open hi-hat lessons wait until we know what the Turbo's pedal sends.
+- Service worker cache is `veytra-v10`.

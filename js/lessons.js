@@ -31,6 +31,50 @@
   var TOM_FILL_8 = { snare: 'RL------', tom1: '--RL----', tom2: '----RL--', tom3: '------RL', kick: 'x-------' };
   var TOM_FILL_16 = { snare: 'RLRL------------', tom1: '----RLRL--------', tom2: '--------RLRL----', tom3: '------------RLRL', kick: 'x---------------' };
   var FINISH = { crash: 'x---', kick: 'x---' };
+  var XK = { hihat: 'xxxxxxxx', snare: '--x---x-', kick: 'x---x-x-' };
+  var CRASH_XK = { crash: 'x-------', hihat: '-xxxxxxx', snare: '--x---x-', kick: 'x---x-x-' };
+  var POP = { hihat: 'xxxxxxxx', snare: '--x---x-', kick: 'x--xx---' };
+  var RIDE = { ride: 'xxxxxxxx', snare: '--x---x-', kick: 'x---x-x-' };
+  var RIDE_CRASH = { crash: 'x-------', ride: '-xxxxxxx', snare: '--x---x-', kick: 'x---x-x-' };
+  var HALF = { hihat: 'xxxxxxxx', snare: '----x---', kick: 'x--x----' };
+  var SNARE_FILL = { hihat: 'xxxx----', snare: '--x-RLRL', kick: 'x---x---' };
+  var SHORT_FILL = { hihat: 'xxxx----', snare: '--x-RL--', tom3: '------RL', kick: 'x---x---' };
+  var TOM_BEAT = { tom3: 'xxxxxxxx', snare: '--x---x-', kick: 'x---x---' };
+
+  // Chorus tunes and chords for the later songs.
+  var BOULEVARD_CHORDS = ['F', 'G', 'Am', 'Am', 'F', 'G', 'C', 'C'];
+  var BOULEVARD_TUNE = [
+    [77, 0, 77, 0, 76, 0, 72, 0],
+    [74, 0, 0, 71, 74, 0, 0, 0],
+    [76, 0, 76, 0, 72, 0, 69, 0],
+    [72, 0, 0, 69, 0, 0, 0, 0],
+    [77, 0, 77, 0, 76, 0, 72, 0],
+    [74, 0, 0, 79, 0, 74, 0, 0],
+    [76, 0, 79, 0, 84, 0, 79, 0],
+    [76, 0, 0, 0, 72, 0, 0, 0]
+  ];
+  var THUNDER_CHORDS = ['C', 'D', 'Em', 'Em', 'C', 'D', 'G', 'D'];
+  var THUNDER_TUNE = [
+    [79, 0, 76, 0, 72, 0, 76, 0],
+    [78, 0, 0, 74, 78, 0, 0, 0],
+    [79, 0, 76, 0, 71, 0, 76, 0],
+    [76, 0, 0, 0, 0, 0, 0, 0],
+    [79, 0, 76, 0, 72, 0, 76, 0],
+    [78, 0, 0, 81, 0, 78, 0, 0],
+    [79, 0, 83, 0, 86, 0, 83, 0],
+    [81, 0, 0, 0, 78, 0, 74, 0]
+  ];
+  var ENCORE_CHORDS = ['Am', 'F', 'C', 'G', 'Am', 'F', 'G', 'G'];
+  var ENCORE_TUNE = [
+    [76, 0, 72, 0, 69, 0, 72, 0],
+    [77, 0, 0, 72, 77, 0, 0, 0],
+    [76, 0, 79, 0, 76, 0, 72, 0],
+    [74, 0, 0, 71, 74, 0, 0, 0],
+    [76, 0, 72, 0, 69, 0, 72, 0],
+    [77, 0, 0, 81, 0, 77, 0, 0],
+    [79, 0, 74, 0, 79, 0, 83, 0],
+    [79, 0, 0, 0, 74, 0, 0, 0]
+  ];
 
   // The tune the band plays over the chorus of "Your first rock beat".
   var CHORUS_TUNE = [
@@ -214,10 +258,40 @@
     },
     {
       id: 'grooves', title: 'First grooves', color: '#FF4F79', gentle: true,
-      blurb: 'Hands and feet together. This is where it starts to sound like a band.',
+      blurb: 'Hands and feet together. Build the rock beat one piece at a time, then play it in a song.',
       lessons: [
         {
+          id: 'slow-rock', title: 'Three at once', bpm: 75, startBpm: 50,
+          skill: 'Hi-hat, kick and snare in one beat',
+          steps: [
+            'Right hand plays the hi-hat on every count: 1, 2, 3, 4.',
+            'Add the kick on 1 and 3. Foot and right hand land together.',
+            'Add the snare with your left hand on 2 and 4. Both hands land together.',
+            'Every count has two things happening. Say: boom, chick, boom, chick.'
+          ],
+          tip: 'If it falls apart, use Learn slowly. The notes wait for you, so you can work out each count.',
+          patterns: { A: { hihat: 'xxxx', snare: '-x-x', kick: 'x-x-' } },
+          names: { A: 'Slow rock beat' },
+          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
+          chords: ['C', 'G', 'Am', 'F'], style: 'pulse'
+        },
+        {
+          id: 'hat-and-kick', title: 'Hand and foot', bpm: 75, startBpm: 50,
+          skill: 'Hi-hat "ands" over a steady kick',
+          steps: [
+            'Right hand plays the hi-hat on every count and every "and": 1 & 2 & 3 & 4 &.',
+            'The kick joins in on 1 and 3 only.',
+            'Your hand keeps going while your foot waits. Don’t let the foot copy the hand.'
+          ],
+          tip: 'Say the count out loud and stamp on 1 and 3. Your voice keeps the two parts apart.',
+          patterns: { A: { hihat: 'xxxxxxxx', kick: 'x---x---' } },
+          names: { A: 'Hi-hat and kick' },
+          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
+          chords: ['Am', 'F', 'C', 'G']
+        },
+        {
           id: 'two-hands', title: 'Two hands', bpm: 75, startBpm: 55,
+          skill: 'Hi-hat "ands" with the snare backbeat',
           steps: [
             'Right hand plays the hi-hat on every count and "and".',
             'Left hand plays the snare on 2 and 4.',
@@ -225,11 +299,57 @@
           ],
           tip: 'Cross your right hand over your left so it can reach the hi-hat.',
           patterns: { A: { hihat: 'xxxxxxxx', snare: '--x---x-' } },
-          form: ['A', 'A', 'A', 'A'],
+          names: { A: 'Hi-hat and snare' },
+          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
           chords: ['C', 'G', 'Am', 'F']
         },
         {
+          id: 'the-rock-beat', title: 'The rock beat', bpm: 80, startBpm: 55,
+          skill: 'The full rock beat',
+          steps: [
+            'Put the last two lessons together.',
+            'Hi-hat on every count and "and". Kick on 1 and 3. Snare on 2 and 4.',
+            'The first two bars leave the snare out to get you started. Then it joins in.',
+            'This one beat sits behind a huge number of rock and pop songs.'
+          ],
+          tip: 'Aim for steady before fast. A slow beat that never wobbles sounds better than a quick one that does.',
+          patterns: { K: { hihat: 'xxxxxxxx', kick: 'x---x---' }, A: ROCK },
+          names: { K: 'Hi-hat and kick', A: 'Rock beat' },
+          form: ['K', 'K', 'A', 'A', 'A', 'A', 'A', 'A'],
+          chords: ['G', 'Em', 'C', 'D']
+        },
+        {
+          id: 'crash-landing', title: 'Crash landing', bpm: 80, startBpm: 55,
+          skill: 'A crash on the first beat',
+          steps: [
+            'Start every group of four bars with a crash instead of the hi-hat.',
+            'Hit the crash and the kick together on beat 1.',
+            'Then go straight back to the hi-hat for the next "and".'
+          ],
+          tip: 'A crash tells everyone a new part of the song is starting.',
+          patterns: { crash: ROCK_CRASH, groove: ROCK },
+          names: { groove: 'Rock beat' },
+          form: ['crash', 'groove', 'groove', 'groove', 'crash', 'groove', 'groove', 'groove'],
+          chords: ['C', 'G', 'Am', 'F']
+        },
+        {
+          id: 'first-fill', title: 'First fill', bpm: 80, startBpm: 55,
+          skill: 'Leaving the beat for a fill and coming back',
+          steps: [
+            'A fill is a short break from the beat that leads into the next part.',
+            'Play three bars of the rock beat.',
+            'In the fourth bar, play the beat for counts 1 and 2, then four snare hits: right, left, right, left.',
+            'Land on the crash and kick on the very next count of 1.'
+          ],
+          tip: 'Keep counting through the fill. The four snare hits are 3 and 4 and.',
+          patterns: { crash: ROCK_CRASH, groove: ROCK, fill: SNARE_FILL, end: FINISH },
+          names: { groove: 'Rock beat' },
+          form: ['groove', 'groove', 'groove', 'fill', 'crash', 'groove', 'groove', 'fill', 'end'],
+          chords: ['Am', 'F', 'C', 'G']
+        },
+        {
           id: 'rock-beat', title: 'Your first rock beat', bpm: 85, startBpm: 60,
+          skill: 'A whole song with the rock beat',
           steps: [
             'A whole song with a full rock beat. It starts with the hi-hat, then your left hand joins in on the snare.',
             'In the verse, add the kick on 1 and 3. That is the rock beat.',
@@ -241,7 +361,7 @@
             hats: { hihat: 'xxxxxxxx' },
             hands: { hihat: 'xxxxxxxx', snare: '--x---x-' },
             groove: ROCK,
-            fill: { hihat: 'xxxx----', snare: '--x-RLRL', kick: 'x---x---' },
+            fill: SNARE_FILL,
             crash: ROCK_CRASH,
             end: FINISH
           },
@@ -262,51 +382,139 @@
           learn: ['hats', 'hands', 'groove', 'groove', 'fill', 'crash', 'groove', 'end'],
           practice: 1,
           roles: { fill: 'fill', end: 'end' }
-        },
+        }
+      ]
+    },
+    {
+      id: 'build', title: 'Build the beat', color: '#9B6BFF',
+      blurb: 'New kick patterns and a new cymbal. Small changes that make a beat sound like a different song.',
+      lessons: [
         {
           id: 'extra-kick', title: 'Extra kick', bpm: 85, startBpm: 60,
+          skill: 'A kick on the "and" after 3',
           steps: [
             'Same rock beat, with one more kick.',
             'Count 1 & 2 & 3 & 4 &.',
             'The new kick lands on the "and" straight after 3.'
           ],
           tip: 'The new kick and the hi-hat land together. Listen for them as one sound.',
-          patterns: { A: { hihat: 'xxxxxxxx', snare: '--x---x-', kick: 'x---x-x-' } },
+          patterns: { A: XK },
+          names: { A: 'Rock beat with an extra kick' },
           form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
           chords: ['Am', 'F', 'C', 'G']
         },
         {
-          id: 'crash-landing', title: 'Crash landing', bpm: 85, startBpm: 60,
+          id: 'pop-groove', title: 'Pop groove', bpm: 85, startBpm: 60,
+          skill: 'A kick on the "and" after 2',
           steps: [
-            'Start every group of four bars with a crash instead of the hi-hat.',
-            'Hit the crash and the kick together on beat 1.',
-            'Then go straight back to the hi-hat.'
+            'Hi-hat on every count and every "and". Snare on 2 and 4.',
+            'Kick on 1, then on the "and" after 2, then on 3.',
+            'The two kicks in the middle come quickly, one after the other.'
           ],
-          tip: 'A crash tells everyone a new part of the song is starting.',
-          patterns: { crash: ROCK_CRASH, groove: ROCK },
-          form: ['crash', 'groove', 'groove', 'groove', 'crash', 'groove', 'groove', 'groove'],
-          chords: ['C', 'G', 'Am', 'F']
+          tip: 'Use Learn slowly to find where the middle kick fits before playing at speed.',
+          patterns: { A: POP },
+          names: { A: 'Pop groove' },
+          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
+          chords: ['C', 'G', 'Am', 'F'], style: 'pulse'
         },
         {
-          id: 'ride-along', title: 'Ride along', bpm: 90, startBpm: 65,
+          id: 'swap-beats', title: 'Swap the beat', bpm: 85, startBpm: 60,
+          skill: 'Changing from one beat to another',
+          steps: [
+            'Two bars of the rock beat, then two bars with the extra kick.',
+            'Only your foot changes. Your hands play exactly the same thing all the way through.',
+            'Look ahead on the screen so the change doesn’t surprise you.'
+          ],
+          tip: 'Songs often change the kick pattern between the verse and the chorus. This is practice for that.',
+          patterns: { A: ROCK, B: XK },
+          names: { A: 'Rock beat', B: 'Rock beat with an extra kick' },
+          form: ['A', 'A', 'B', 'B', 'A', 'A', 'B', 'B'],
+          chords: ['G', 'D', 'Em', 'C']
+        },
+        {
+          id: 'ride-along', title: 'Ride along', bpm: 85, startBpm: 60,
+          skill: 'Moving your right hand to the ride cymbal',
           steps: [
             'Move your right hand from the hi-hat to the ride cymbal.',
             'Everything else stays the same as the extra-kick beat.',
             'The ride makes the music feel bigger and more open.'
           ],
           tip: 'Hit the ride about halfway between the edge and the centre.',
-          patterns: { A: { ride: 'xxxxxxxx', snare: '--x---x-', kick: 'x---x-x-' } },
+          patterns: { A: RIDE },
+          names: { A: 'Ride groove' },
           form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
           chords: ['F', 'C', 'G', 'Am']
+        },
+        {
+          id: 'hat-to-ride', title: 'Hat to ride', bpm: 85, startBpm: 60,
+          skill: 'Switching cymbals without stopping',
+          steps: [
+            'Four bars on the hi-hat, then four bars on the ride.',
+            'Start each group of four with a crash, then move your hand to the hi-hat or the ride.',
+            'Your left hand and your foot never change.'
+          ],
+          tip: 'Move your arm during the gap after the crash. Looking at the cymbal you are heading for helps.',
+          patterns: { crash: CRASH_XK, groove: XK, rideCrash: RIDE_CRASH, ride: RIDE },
+          names: { crash: 'Crash, then hi-hat', groove: 'Hi-hat groove', rideCrash: 'Crash, then ride' },
+          form: ['crash', 'groove', 'groove', 'groove', 'rideCrash', 'ride', 'ride', 'ride'],
+          chords: ['Am', 'F', 'C', 'G']
+        },
+        {
+          id: 'stop-start', title: 'Stop and start', bpm: 85, startBpm: 60,
+          skill: 'Stopping together and coming back in',
+          steps: [
+            'Three bars of the beat, then a bar where everything stops after one hit.',
+            'In the stop bar, hit the crash and kick on 1, then count 2, 3, 4 in silence.',
+            'Come back in exactly on the next 1.'
+          ],
+          tip: 'Silence is the hard part. Count the empty beats at exactly the same speed as the rest.',
+          patterns: { groove: XK, stop: FINISH },
+          names: { groove: 'Groove', stop: 'Stop bar' },
+          form: ['groove', 'groove', 'groove', 'stop', 'groove', 'groove', 'groove', 'stop'],
+          chords: ['Em', 'C', 'G', 'D']
+        },
+        {
+          id: 'backbeat-boulevard', title: 'Backbeat boulevard', bpm: 90, startBpm: 65,
+          skill: 'A song with two beats and two cymbals',
+          steps: [
+            'The intro builds up: hi-hat alone, then the rock beat, then a fill.',
+            'Verse: the rock beat with the extra kick, on the hi-hat.',
+            'Chorus: crash in, then move to the ride.',
+            'Each verse and chorus ends with the snare fill. Land on the crash straight after it.'
+          ],
+          tip: 'If the chorus feels rushed, loop just the chorus slowly from the pause menu.',
+          patterns: {
+            hats: { hihat: 'xxxxxxxx' }, groove: ROCK, xk: XK, crash: CRASH_XK,
+            fill: SNARE_FILL, rideCrash: RIDE_CRASH, ride: RIDE, end: FINISH
+          },
+          names: { xk: 'Groove with an extra kick', groove: 'Rock beat' },
+          song: [
+            { name: 'Intro', key: 'intro', feel: 'intro', chords: ['Am', 'Am', 'F', 'G'],
+              bars: ['hats', 'hats', 'groove', 'fill'] },
+            { name: 'Verse 1', key: 'verse', feel: 'verse', chords: ['Am', 'F', 'C', 'G'],
+              bars: ['crash', 'xk', 'xk', 'xk', 'xk', 'xk', 'xk', 'fill'] },
+            { name: 'Chorus 1', key: 'chorus', feel: 'chorus', chords: BOULEVARD_CHORDS, melody: BOULEVARD_TUNE,
+              bars: ['rideCrash', 'ride', 'ride', 'ride', 'ride', 'ride', 'ride', 'fill'] },
+            { name: 'Verse 2', key: 'verse', feel: 'verse', chords: ['Am', 'F', 'C', 'G'],
+              bars: ['crash', 'xk', 'xk', 'xk', 'xk', 'xk', 'xk', 'fill'] },
+            { name: 'Chorus 2', key: 'chorus', feel: 'chorus', chords: BOULEVARD_CHORDS, melody: BOULEVARD_TUNE,
+              bars: ['rideCrash', 'ride', 'ride', 'ride', 'ride', 'ride', 'ride', 'fill'] },
+            { name: 'Ending', key: 'ending', feel: 'ending', chords: ['F', 'G', 'Am', 'Am'],
+              bars: ['crash', 'xk', 'xk', 'end'] }
+          ],
+          learn: ['hats', 'groove', 'fill', 'crash', 'xk', 'rideCrash', 'ride', 'end'],
+          practice: 1,
+          roles: { fill: 'fill', end: 'end' }
         }
       ]
     },
     {
       id: 'toms', title: 'Around the toms', color: '#3EC6FF',
-      blurb: 'Fills are the drummer’s moment to shine. Learn to travel around the kit.',
+      blurb: 'Fills are the drummer’s moment to shine. Learn to travel around the kit and land back on the beat.',
       lessons: [
         {
           id: 'tom-tour', title: 'Tom tour', bpm: 70, startBpm: 50,
+          skill: 'Moving around the drums',
           steps: [
             'Travel from the snare to the floor tom, one drum per count.',
             'Move your arms, not just your wrists.',
@@ -314,10 +522,12 @@
           ],
           tip: 'Toms go from high to low. The further right you go, the deeper the sound.',
           patterns: { A: { snare: 'R---', tom1: '-L--', tom2: '--R-', tom3: '---L' } },
-          form: ['A', 'A', 'A', 'A']
+          names: { A: 'Around the drums' },
+          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A']
         },
         {
           id: 'tom-slide', title: 'Tom slide', bpm: 70, startBpm: 50,
+          skill: 'Two hits on each drum',
           steps: [
             'Two hits on each drum: right, then left.',
             'Go snare, tom 1, tom 2, floor tom.',
@@ -325,11 +535,42 @@
           ],
           tip: 'If your arms get tangled, start the whole fill with your right hand every time.',
           patterns: { A: { snare: 'RL------', tom1: '--RL----', tom2: '----RL--', tom3: '------RL' } },
-          form: ['A', 'A', 'A', 'A'],
+          names: { A: 'Tom slide' },
+          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
           chords: ['Em', 'C', 'G', 'D']
         },
         {
+          id: 'floor-tom-beat', title: 'Floor tom beat', bpm: 80, startBpm: 55,
+          skill: 'A beat on the floor tom',
+          steps: [
+            'Play the rock beat, but put your right hand on the floor tom in place of the hi-hat.',
+            'Kick on 1 and 3, snare on 2 and 4, exactly as before.',
+            'It sounds deep and rumbling. Drummers use it to make a section feel bigger.'
+          ],
+          tip: 'Your right hand has further to travel, so sit up and let your arm hang relaxed over the floor tom.',
+          patterns: { A: TOM_BEAT },
+          names: { A: 'Floor tom beat' },
+          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
+          chords: ['Em', 'Em', 'C', 'D'], style: 'half'
+        },
+        {
+          id: 'short-fill', title: 'Short fill', bpm: 80, startBpm: 55,
+          skill: 'A two-count fill',
+          steps: [
+            'Three bars of rock beat.',
+            'In the fourth bar, keep the beat for counts 1 and 2.',
+            'On 3 and 4, play two hits on the snare, then two on the floor tom.',
+            'Crash and kick on the next 1.'
+          ],
+          tip: 'Short fills are used far more often than long ones. A small one in the right place is plenty.',
+          patterns: { crash: ROCK_CRASH, groove: ROCK, fill: SHORT_FILL, end: FINISH },
+          names: { groove: 'Rock beat', fill: 'Short fill' },
+          form: ['groove', 'groove', 'groove', 'fill', 'crash', 'groove', 'groove', 'fill', 'end'],
+          chords: ['C', 'Am', 'F', 'G']
+        },
+        {
           id: 'groove-fill', title: 'Groove and fill', bpm: 80, startBpm: 60,
+          skill: 'A whole-bar fill around the toms',
           steps: [
             'Play three bars of rock beat.',
             'On the fourth bar, play the tom slide.',
@@ -337,23 +578,28 @@
           ],
           tip: 'The hardest part is coming out of the fill. Keep counting so you land right on 1.',
           patterns: { crash: ROCK_CRASH, groove: ROCK, fill: TOM_FILL_8, end: FINISH },
+          names: { groove: 'Rock beat', fill: 'Tom fill' },
           form: ['crash', 'groove', 'groove', 'fill', 'crash', 'groove', 'groove', 'fill', 'end'],
           chords: ['C', 'Am', 'F', 'G']
         },
         {
           id: 'sixteen', title: 'Sixteen steps', bpm: 60, startBpm: 45,
+          skill: 'Sixteenth notes: four hits on every count',
           steps: [
-            'Sixteenth notes are four even hits on every count.',
+            'The first bars are eighth notes: 1 & 2 & 3 & 4 &.',
+            'Then twice as many: sixteenth notes are four even hits on every count.',
             'Count: 1 e & a, 2 e & a, 3 e & a, 4 e & a.',
             'Swap hands the whole way through.'
           ],
           tip: 'Even and steady beats fast and messy. Start slow and let the speed come to you.',
-          patterns: { A: { snare: 'RLRLRLRLRLRLRLRL' } },
-          form: ['A', 'A', 'A', 'A'],
+          patterns: { E: { snare: 'RLRLRLRL' }, A: { snare: 'RLRLRLRLRLRLRLRL' } },
+          names: { E: 'Eighth notes', A: 'Sixteenth notes' },
+          form: ['E', 'E', 'A', 'A', 'E', 'E', 'A', 'A'],
           chords: ['Am', 'G', 'F', 'E'], style: 'half'
         },
         {
           id: 'big-finish', title: 'Big finish', bpm: 75, startBpm: 50,
+          skill: 'A sixteenth-note fill around the toms',
           steps: [
             'Three bars of rock beat, then a sixteenth-note fill.',
             'Four hits on each drum: snare, tom 1, tom 2, floor tom.',
@@ -361,67 +607,168 @@
           ],
           tip: 'Practise the fill on its own in Sixteen steps first if it feels too quick.',
           patterns: { crash: ROCK_CRASH, groove: ROCK, fill: TOM_FILL_16, end: FINISH },
+          names: { groove: 'Rock beat', fill: 'Big fill' },
           form: ['crash', 'groove', 'groove', 'fill', 'crash', 'groove', 'groove', 'fill', 'end'],
           chords: ['G', 'D', 'Em', 'C']
+        },
+        {
+          id: 'tom-thunder', title: 'Tom thunder', bpm: 80, startBpm: 55,
+          skill: 'A song full of fills',
+          steps: [
+            'Intro: the floor tom beat, then a tom fill into the verse.',
+            'Verse: rock beat with a short fill halfway and a tom fill at the end.',
+            'Chorus: crash in, and finish it with the big sixteenth-note fill.',
+            'Every fill ends the same way: crash and kick on the next 1.'
+          ],
+          tip: 'Missed a fill? Leave it and catch the crash. Landing on 1 matters more than the fill itself.',
+          patterns: {
+            tomBeat: TOM_BEAT, groove: ROCK, crash: ROCK_CRASH, shortFill: SHORT_FILL,
+            fill: TOM_FILL_8, fill16: TOM_FILL_16, end: FINISH
+          },
+          names: { tomBeat: 'Floor tom beat', groove: 'Rock beat', shortFill: 'Short fill', fill: 'Tom fill' },
+          song: [
+            { name: 'Intro', key: 'intro', feel: 'intro', chords: ['Em', 'Em', 'C', 'D'],
+              bars: ['tomBeat', 'tomBeat', 'tomBeat', 'fill'] },
+            { name: 'Verse 1', key: 'verse', feel: 'verse', chords: ['Em', 'C', 'G', 'D'],
+              bars: ['crash', 'groove', 'groove', 'shortFill', 'crash', 'groove', 'groove', 'fill'] },
+            { name: 'Chorus 1', key: 'chorus', feel: 'chorus', chords: THUNDER_CHORDS, melody: THUNDER_TUNE,
+              bars: ['crash', 'groove', 'groove', 'fill', 'crash', 'groove', 'groove', 'fill16'] },
+            { name: 'Verse 2', key: 'verse', feel: 'verse', chords: ['Em', 'C', 'G', 'D'],
+              bars: ['crash', 'groove', 'groove', 'shortFill', 'crash', 'groove', 'groove', 'fill'] },
+            { name: 'Chorus 2', key: 'chorus', feel: 'chorus', chords: THUNDER_CHORDS, melody: THUNDER_TUNE,
+              bars: ['crash', 'groove', 'groove', 'fill', 'crash', 'groove', 'groove', 'fill16'] },
+            { name: 'Ending', key: 'ending', feel: 'ending', chords: ['C', 'D', 'Em', 'Em'],
+              bars: ['crash', 'groove', 'fill16', 'end'] }
+          ],
+          learn: ['tomBeat', 'fill', 'crash', 'groove', 'shortFill', 'fill16', 'end'],
+          practice: 1,
+          roles: { fill: 'fill', fill16: 'fill', end: 'end' }
         }
       ]
     },
     {
-      id: 'dance', title: 'Dance floor', color: '#2ED3B7',
-      blurb: 'New feels for new styles: dance, half-time and pop.',
+      id: 'dance', title: 'New feels', color: '#2ED3B7',
+      blurb: 'The same drums, played in new ways: dance, half-time and a faster hi-hat.',
       lessons: [
         {
-          id: 'four-floor', title: 'Four on the floor', bpm: 110, startBpm: 85,
+          id: 'kick-every-count', title: 'Kick on every count', bpm: 100, startBpm: 75,
+          skill: 'Four kicks in a bar under the beat',
           steps: [
             'Kick on every count: 1, 2, 3, 4.',
-            'Hi-hat on every "and", in between the kicks.',
-            'Snare on 2 and 4, together with the kick.'
+            'Hi-hat on every count and "and", as usual.',
+            'Snare on 2 and 4, landing together with the kick.'
           ],
-          tip: 'Notes with a ring above them are open hi-hats. Lift your hi-hat foot a little for those.',
+          tip: 'Keep your foot relaxed and close to the pedal. Small, even presses are easier to keep steady.',
+          patterns: { A: { hihat: 'xxxxxxxx', snare: '--x---x-', kick: 'x-x-x-x-' } },
+          names: { A: 'Four kicks' },
+          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
+          chords: ['Am', 'F', 'C', 'G'], style: 'dance'
+        },
+        {
+          id: 'four-floor', title: 'Four on the floor', bpm: 105, startBpm: 80,
+          skill: 'Hi-hat on the "ands" only',
+          steps: [
+            'Kick on every count: 1, 2, 3, 4.',
+            'Hi-hat only on every "and", in between the kicks.',
+            'Snare on 2 and 4, together with the kick.',
+            'Foot, hand, foot, hand. It should bounce.'
+          ],
+          tip: 'Notes with a ring above them are open hi-hats. If your kit has a hi-hat pedal, lift your foot a little for those. If not, just play them as normal.',
           patterns: { A: { hihat: '-o-o-o-o', snare: '--x---x-', kick: 'x-x-x-x-' } },
+          names: { A: 'Dance beat' },
           form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
           chords: ['Am', 'F', 'C', 'G'], style: 'dance'
         },
         {
           id: 'half-time', title: 'Half-time', bpm: 90, startBpm: 65,
+          skill: 'The snare on 3 only',
           steps: [
             'The snare moves to beat 3 only.',
             'Kick on 1 and on the "and" after 2.',
             'It feels slower and heavier, even at the same speed.'
           ],
           tip: 'Lean into the snare on 3. That big gap before it is what makes half-time feel huge.',
-          patterns: { A: { hihat: 'xxxxxxxx', snare: '----x---', kick: 'x--x----' } },
+          patterns: { A: HALF },
+          names: { A: 'Half-time beat' },
           form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
           chords: ['Em', 'C', 'G', 'D'], style: 'half'
         },
         {
-          id: 'pop-groove', title: 'Pop groove', bpm: 90, startBpm: 65,
+          id: 'gear-change', title: 'Gear change', bpm: 90, startBpm: 65,
+          skill: 'Switching between normal and half-time',
           steps: [
-            'Hi-hat on every count and every "and".',
-            'Kick on 1, the "and" after 2, and 3.',
-            'Snare on 2 and 4.'
+            'Four bars of the rock beat with the extra kick.',
+            'Then four bars of half-time. The speed of the count never changes.',
+            'Your right hand keeps the same steady hi-hat all the way through.'
           ],
-          tip: 'Use Learn slowly to find where the new kick fits before playing at speed.',
-          patterns: { A: { hihat: 'x-x-x-x-x-x-x-x-', snare: '----x-------x---', kick: 'x-----x-x-------' } },
+          tip: 'Keep counting 1 2 3 4 at the same speed in both halves. Only where the snare lands is different.',
+          patterns: { crash: CRASH_XK, groove: XK, halfCrash: { crash: 'x-------', hihat: '-xxxxxxx', snare: '----x---', kick: 'x--x----' }, half: HALF },
+          names: { crash: 'Crash bar', groove: 'Groove', halfCrash: 'Crash, then half-time', half: 'Half-time beat' },
+          form: ['crash', 'groove', 'groove', 'groove', 'halfCrash', 'half', 'half', 'half'],
+          chords: ['Em', 'C', 'G', 'D']
+        },
+        {
+          id: 'fast-hats', title: 'Fast hats', bpm: 65, startBpm: 45,
+          skill: 'Sixteenth notes on the hi-hat with both hands',
+          steps: [
+            'Both hands play the hi-hat, swapping each time: right, left, right, left. That is 1 e & a.',
+            'On 2 and 4, your right hand moves down to the snare for one hit, then goes back.',
+            'Kick on 1 and 3.',
+            'It is slow on purpose. This beat sounds quick even at a low speed.'
+          ],
+          tip: 'Learn it with the hands first. Add the kick once the snare move feels easy.',
+          patterns: { A: { hihat: 'RLRL-LRLRLRL-LRL', snare: '----R-------R---', kick: 'x-------x-------' } },
+          names: { A: 'Sixteenth-note groove' },
           form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
           chords: ['C', 'G', 'Am', 'F'], style: 'pulse'
         },
         {
-          id: 'encore', title: 'Encore', bpm: 90, startBpm: 65,
+          id: 'two-bar-beat', title: 'Two-bar beat', bpm: 90, startBpm: 65,
+          skill: 'A beat that takes two bars to repeat',
           steps: [
-            'This one puts everything together.',
-            'Hi-hat groove, a tom fill, then over to the ride for the second half.',
-            'Finish with the big sixteenth-note fill and a crash.'
+            'Bar one is the rock beat with the extra kick.',
+            'Bar two is the pop groove, with its kick on the "and" after 2.',
+            'Together they make one longer pattern. Keep swapping between them.'
+          ],
+          tip: 'Lots of songs use a two-bar pattern. It stops a beat from sounding like a loop.',
+          patterns: { A: XK, B: POP },
+          names: { A: 'Bar one', B: 'Bar two' },
+          form: ['A', 'B', 'A', 'B', 'A', 'B', 'A', 'B'],
+          chords: ['F', 'C', 'G', 'Am']
+        },
+        {
+          id: 'encore', title: 'Encore', bpm: 90, startBpm: 65,
+          skill: 'Everything in one song',
+          steps: [
+            'Intro: the dance beat with a kick on every count, then a tom fill.',
+            'Verse: the groove with the extra kick, with tom fills.',
+            'Chorus: over to the ride, ending with the big sixteenth-note fill.',
+            'Break: four bars of half-time, then the chorus comes back.'
           ],
           tip: 'You have played every part of this before. Take a breath, count yourself in, and enjoy it.',
           patterns: {
-            crash: ROCK_CRASH, groove: ROCK, fill: TOM_FILL_8,
-            rideCrash: { crash: 'x-------', ride: '-xxxxxxx', snare: '--x---x-', kick: 'x---x-x-' },
-            ride: { ride: 'xxxxxxxx', snare: '--x---x-', kick: 'x---x-x-' },
-            fill16: TOM_FILL_16, end: FINISH
+            four: { hihat: 'xxxxxxxx', snare: '--x---x-', kick: 'x-x-x-x-' },
+            crash: CRASH_XK, groove: XK, fill: TOM_FILL_8,
+            rideCrash: RIDE_CRASH, ride: RIDE, half: HALF, fill16: TOM_FILL_16, end: FINISH
           },
-          form: ['crash', 'groove', 'groove', 'fill', 'rideCrash', 'ride', 'ride', 'fill16', 'end'],
-          chords: ['C', 'G', 'Am', 'F']
+          names: { four: 'Four kicks', groove: 'Groove', fill: 'Tom fill', half: 'Half-time beat' },
+          song: [
+            { name: 'Intro', key: 'intro', feel: 'intro', chords: ['Am', 'Am', 'F', 'G'],
+              bars: ['four', 'four', 'four', 'fill'] },
+            { name: 'Verse', key: 'verse', feel: 'verse', chords: ['C', 'G', 'Am', 'F'],
+              bars: ['crash', 'groove', 'groove', 'fill', 'crash', 'groove', 'groove', 'fill'] },
+            { name: 'Chorus 1', key: 'chorus', feel: 'chorus', chords: ENCORE_CHORDS, melody: ENCORE_TUNE,
+              bars: ['rideCrash', 'ride', 'ride', 'ride', 'rideCrash', 'ride', 'ride', 'fill16'] },
+            { name: 'Break', key: 'break', feel: 'verse', chords: ['Am', 'F', 'C', 'G'],
+              bars: ['half', 'half', 'half', 'fill'] },
+            { name: 'Chorus 2', key: 'chorus', feel: 'chorus', chords: ENCORE_CHORDS, melody: ENCORE_TUNE,
+              bars: ['rideCrash', 'ride', 'ride', 'ride', 'rideCrash', 'ride', 'ride', 'fill16'] },
+            { name: 'Ending', key: 'ending', feel: 'ending', chords: ['F', 'G', 'C', 'C'],
+              bars: ['rideCrash', 'ride', 'fill16', 'end'] }
+          ],
+          learn: ['four', 'fill', 'crash', 'groove', 'rideCrash', 'ride', 'fill16', 'half', 'end'],
+          practice: 1,
+          roles: { fill: 'fill', fill16: 'fill', end: 'end' }
         }
       ]
     }

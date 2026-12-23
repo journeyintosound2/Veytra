@@ -29,11 +29,19 @@
 
   function initial(name) { return esc((name || '?').trim().charAt(0).toUpperCase() || '?'); }
 
+  var LOGO_SVG = '<span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><ellipse cx="16" cy="13" rx="11" ry="5" fill="#fbbf24" stroke="#0b1d52" stroke-width="2"/><path d="M5 13v8c0 2.8 4.9 5 11 5s11-2.2 11-5v-8" fill="#2563eb" stroke="#0b1d52" stroke-width="2" stroke-linejoin="round"/><path d="M4 3l11 8M28 3L17 11" stroke="#0b1d52" stroke-width="2.4" stroke-linecap="round"/></svg></span>';
+  var MODE_ICONS = {
+    listen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg>',
+    learn: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    practice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/></svg>',
+    perform: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>'
+  };
   function header() {
     var p = V.store.active();
     return '<header class="topbar">' +
-      '<button class="wordmark" data-go="home" aria-label="Veytra home">Veytra</button>' +
+      '<button class="wordmark" data-go="home" aria-label="Veytra home">' + LOGO_SVG + '<span>Veytra<small>Learn the drums</small></span></button>' +
       '<div class="topbar-right">' +
+      (V.store.settings.unlockAll ? '<span class="open-chip" title="Every lesson is unlocked">Open mode</span>' : '') +
       '<button class="kit-pill" data-go="kit"><span class="dot" data-state="' + pillState() + '"></span><span class="kit-label">' + esc(V.input.statusLabel()) + '</span></button>' +
       (p ? '<button class="player-chip" data-go="profiles" aria-label="Switch player"><span class="avatar" style="--c:' + p.color + '">' + initial(p.name) + '</span><span class="player-chip-name">' + esc(p.name) + '</span></button>' : '') +
       '</div></header>';
@@ -89,7 +97,7 @@
     var ps = V.store.profiles;
     var max = V.LESSONS.length * 3;
     root.innerHTML =
-      '<main class="wrap profiles">' +
+      '<main class="wrap profiles board">' +
       '<p class="brand-big" aria-hidden="true">' + 'Veytra'.split('').map(function (ch, i) { return '<span style="--c:' + V.LANE[V.HIGHWAY_LANES[i]].color + '">' + ch + '</span>'; }).join('') + '</p>' +
       '<h1>Who’s drumming?</h1>' +
       (ps.length ? '' : '<p class="lede">Add a name for each person who’ll play. Stars and progress are saved on this device.</p>') +
@@ -199,7 +207,7 @@
     root.innerHTML = header() +
       '<main class="wrap home">' +
       '<div class="home-top">' +
-      '<section class="hero panel" style="--wc:' + nx.world.color + '">' +
+      '<section class="hero panel board" style="--wc:' + nx.world.color + '">' +
       '<p class="eyebrow">' + (nxProg && nxProg.plays ? 'Keep going' : 'Up next') + ', ' + esc(p.name) + '</p>' +
       '<h1>' + esc(nx.title) + '</h1>' +
       '<p class="muted">' + esc(nx.world.title) + ', lesson ' + (nx.index + 1) + '. ' + lessonMeta(nx) + '.</p>' +
@@ -209,27 +217,33 @@
       weekHtml() +
       '</div>' +
       kitHint() +
-      V.WORLDS.map(function (w) {
+      V.WORLDS.map(function (w, wi) {
         var got = w.lessons.reduce(function (t, l) { var lp = V.store.lessonProgress(l.id); return t + (lp ? lp.stars : 0); }, 0);
         var of = w.lessons.length * 3;
         return '<section class="world" style="--wc:' + w.color + '">' +
-          '<div class="world-head"><div><h2>' + esc(w.title) + '</h2><p>' + esc(w.blurb) + '</p></div>' +
+          '<div class="world-head"><div class="world-title"><span class="world-ico" aria-hidden="true">' + (wi + 1) + '</span><div><h2>' + esc(w.title) + '</h2><p>' + esc(w.blurb) + '</p></div></div>' +
           '<div class="world-stars"><span>' + got + ' of ' + of + ' stars</span><span class="world-bar"><span style="width:' + Math.round(100 * got / of) + '%"></span></span></div></div>' +
           '<ol class="pads">' + w.lessons.map(function (l) {
             var lp = V.store.lessonProgress(l.id);
             var open = V.isUnlocked(l);
             return '<li><button class="pad' + (open ? '' : ' locked') + (l.id === nx.id ? ' next' : '') + '" data-lesson="' + l.id + '"' + (open ? '' : ' aria-disabled="true"') + '>' +
               '<span class="head"><span class="num">' + (l.index + 1) + '</span>' + (open ? '' : '<span class="lock">' + LOCK + '</span>') + '</span>' +
-              '<span class="pad-title">' + esc(l.title) + '</span>' +
-              (l.song ? '<span class="tag">Song</span>' : '') +
-              stars(lp ? lp.stars : 0, 'small') + '</button></li>';
+              '<span class="pad-body"><span class="pad-title">' + esc(l.title) + '</span>' +
+              (l.skill ? '<span class="pad-skill">' + esc(l.skill) + '</span>' : '') +
+              '<span class="pad-meta">' + stars(lp ? lp.stars : 0, 'small') + (l.song ? '<span class="tag">Song</span>' : '') + '</span></span></button></li>';
           }).join('') + '</ol></section>';
       }).join('') +
       '<section class="foot-links row"><span class="muted">' + V.store.totalStars() + ' of ' + max + ' stars earned.</span>' +
+      '<label class="open-toggle" title="For development: unlocks every lesson"><input type="checkbox" data-open' + (V.store.settings.unlockAll ? ' checked' : '') + '> Open mode</label>' +
       '<button class="btn ghost" data-go="progress">My progress</button>' +
       '<button class="btn ghost" data-go="kit">Kit and settings</button></section>' +
       '</main>';
 
+    V.$('[data-open]', root).addEventListener('change', function (e) {
+      V.store.settings.unlockAll = e.target.checked; V.store.saveSettings();
+      toast(e.target.checked ? 'Open mode on. Every lesson is unlocked.' : 'Open mode off.');
+      App.go('home');
+    });
     bindGo(root);
     V.$$('[data-lesson]', root).forEach(function (b) {
       b.addEventListener('click', function () {
@@ -315,10 +329,10 @@
     var playPanel =
       '<section class="play-panel panel">' +
       '<div class="modes">' +
-      '<button class="mode" data-mode="listen"><strong>Listen</strong><span>Hear how it goes</span></button>' +
-      '<button class="mode" data-mode="learn"><strong>Learn slowly</strong><span>Notes wait until you hit them</span></button>' +
-      '<button class="mode" data-mode="practice"><strong>Practice</strong><span>' + (l.song ? 'Loops one part, and speeds up as you improve' : 'Loops, and speeds up as you improve') + '</span></button>' +
-      '<button class="mode primary" data-mode="perform"><strong>Play for stars</strong><span>' + (l.song ? 'The whole song, scored' : 'One go, scored') + '</span></button>' +
+      '<button class="mode" data-mode="listen"><span class="m-ico">' + MODE_ICONS.listen + '</span><strong>Listen</strong><span>Hear how it goes</span></button>' +
+      '<button class="mode" data-mode="learn"><span class="m-ico">' + MODE_ICONS.learn + '</span><strong>Learn slowly</strong><span>Notes wait until you hit them</span></button>' +
+      '<button class="mode" data-mode="practice"><span class="m-ico">' + MODE_ICONS.practice + '</span><strong>Practice</strong><span>' + (l.song ? 'Loops one part, and speeds up as you improve' : 'Loops, and speeds up as you improve') + '</span></button>' +
+      '<button class="mode primary" data-mode="perform"><span class="m-ico">' + MODE_ICONS.perform + '</span><strong>Play for stars</strong><span>' + (l.song ? 'The whole song, scored' : 'One go, scored') + '</span></button>' +
       '</div>' +
       '<div class="play-options">' +
       '<div class="tempo"><label for="bpm">Speed</label>' +
@@ -335,6 +349,10 @@
         '</div></fieldset>' : '') +
       '</div></section>';
 
+    var used = {};
+    V.lessonBars(l).forEach(function (b) { Object.keys(l.patterns[b]).forEach(function (lane) { used[lane] = true; }); });
+    var usedList = V.LANES.filter(function (lane) { return used[lane]; }).map(function (lane) { return V.LANE[lane].name.toLowerCase(); });
+    var usedNames = usedList.length > 1 ? usedList.slice(0, -1).join(', ') + ' and ' + usedList[usedList.length - 1] : usedList[0];
     var songMap = l.song ? '<div class="song-map-fig"><p class="muted small">The song, ' + lengthText + ' at full speed:</p>' +
       '<div class="songbar map">' + l.song.map(function (sec) {
         return '<div class="part" style="flex:' + sec.bars.length + ' 1 0"><span class="part-name">' + esc(sec.name) + '</span></div>';
@@ -353,6 +371,7 @@
       playPanel +
       '<div class="lesson-grid">' +
       '<section class="how panel"><h2>How to play it</h2>' +
+      '<div class="uses-fig">' + kitSvg(used) + '<p class="muted small">You’ll play: <strong>' + esc(usedNames) + '</strong></p></div>' +
       (l.skill ? '<p class="skill"><span>New skill</span> ' + esc(l.skill) + '</p>' : '') + '<ol class="steps">' +
       l.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
       (l.tip ? '<p class="tip"><strong>Coach tip.</strong> ' + esc(l.tip) + '</p>' : '') +
@@ -395,13 +414,15 @@
     tom3: { cx: 296, cy: 186, r: 40 },
     kick: { cx: 218, cy: 238, r: 0 }
   };
-  function kitSvg() {
-    var s = '<svg class="kit-svg" viewBox="0 0 400 290" role="img" aria-label="Drum kit diagram. Pads light up when you hit them.">';
-    s += '<g data-lane="kick" style="--c:' + V.LANE.kick.color + '"><rect x="158" y="212" width="120" height="58" rx="18"/><text x="218" y="246">Kick</text></g>';
+  // used: optional {lane: true}. Given, only those drums are coloured in and the rest are faded.
+  function kitSvg(used) {
+    var s = '<svg class="kit-svg' + (used ? ' uses' : '') + '" viewBox="0 0 400 290" role="img" aria-label="' + (used ? 'Drum kit diagram showing the drums this lesson uses.' : 'Drum kit diagram. Pads light up when you hit them.') + '">';
+    var cls = function (l) { return used ? (used[l] ? ' in' : ' off') : ''; };
+    s += '<g data-lane="kick" class="kickpad' + cls('kick') + '" style="--c:' + V.LANE.kick.color + '"><rect x="158" y="212" width="120" height="58" rx="18"/><text x="218" y="246">Kick</text></g>';
     Object.keys(KIT_SHAPES).forEach(function (l) {
       if (l === 'kick') return;
       var k = KIT_SHAPES[l], info = V.LANE[l];
-      s += '<g data-lane="' + l + '" style="--c:' + info.color + '" class="' + (info.cymbal ? 'cym' : 'drum') + '">' +
+      s += '<g data-lane="' + l + '" style="--c:' + info.color + '" class="' + (info.cymbal ? 'cym' : 'drum') + cls(l) + '">' +
         '<circle cx="' + k.cx + '" cy="' + k.cy + '" r="' + k.r + '"/>' +
         (info.cymbal ? '<circle class="bell" cx="' + k.cx + '" cy="' + k.cy + '" r="' + Math.round(k.r * 0.22) + '"/>' : '') +
         '<text x="' + k.cx + '" y="' + (k.cy + (info.cymbal ? k.r * 0.55 : 5)) + '">' + info.name + '</text></g>';
@@ -509,7 +530,7 @@
       '<label class="slider"><span>Volume</span><input type="range" name="volume" min="0" max="1" step="0.05" value="' + s.volume + '"></label>' +
       check('metronome', 'Click track') +
       check('backing', 'Backing music') +
-      check('unlockAll', 'Unlock every lesson (for grown-ups)') +
+      check('unlockAll', 'Open mode: every lesson unlocked') +
       '</section>' +
       '<section class="panel keys" data-in="settings"><h2>No kit handy?</h2><p class="muted">On a computer keyboard, A S D F G H J play hi-hat, crash, snare, tom 1, tom 2, floor tom and ride. Space is the kick. On a tablet, use the on-screen pads.</p></section>' +
       '<section class="panel backup" data-in="settings"><h2>Backup</h2>' +

@@ -58,8 +58,8 @@
       '</div>' +
       songBarHtml(session) +
       '<div class="stage"><canvas aria-label="Note highway"></canvas></div>' +
-      '<div class="touchpads"' + (pads ? '' : ' hidden') + '>' +
-      V.HIGHWAY_LANES.map(function (l) {
+      '<div class="touchpads"' + (pads ? '' : ' hidden') + ' style="--n:' + Math.max(1, V.HIGHWAY_LANES.filter(function (l) { return session.usedLanes[l]; }).length) + '">' +
+      V.HIGHWAY_LANES.filter(function (l) { return session.usedLanes[l]; }).map(function (l) {
         return '<button class="tp' + (session.usedLanes[l] ? '' : ' unused') + '" data-lane="' + l + '" style="--c:' + V.LANE[l].color + '">' + V.LANE[l].short + '</button>';
       }).join('') +
       '<button class="tp kick' + (session.usedLanes.kick ? '' : ' unused') + '" data-lane="kick" style="--c:' + V.LANE.kick.color + '">Kick</button>' +
