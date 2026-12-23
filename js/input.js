@@ -18,8 +18,9 @@
     48: 'tom1', 50: 'tom1',
     45: 'tom2', 47: 'tom2',
     41: 'tom3', 43: 'tom3', 58: 'tom3'
-    // 44 (hi-hat pedal "chick") is left out on purpose so pressing the pedal isn't a hit.
+    // The hi-hat pedal "chick" (PEDAL_NOTE) is left out on purpose so pressing the pedal isn't a hit.
   };
+  var PEDAL_NOTE = 44;
 
   var hits = V.emitter();
   var raw = V.emitter();
@@ -37,7 +38,9 @@
     lastSource: null,
 
     map: function () { return V.store.settings.noteMap || GM_MAP; },
-    laneForNote: function (n) { return this.map()[n] || null; },
+    isPedalNote: function (n) { return n === PEDAL_NOTE; },
+    // The pedal check also covers kit maps saved before "Map my kit" ignored the pedal.
+    laneForNote: function (n) { return this.isPedalNote(n) ? null : this.map()[n] || null; },
     hasKit: function () { return this.state === 'ready' && this.devices.length > 0; },
 
     emitHit: function (lane, vel, t, source, note) {

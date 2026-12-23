@@ -648,7 +648,8 @@
       if (h.source !== 'midi') readout.textContent = V.LANE[h.lane].name + ' (' + (h.source === 'keys' ? 'keyboard' : 'on-screen') + ')';
     });
     var offRaw = V.input.onRaw(function (e) {
-      readout.textContent = 'Note ' + e.note + ', strength ' + e.vel + (e.lane ? ': ' + V.LANE[e.lane].name : ': not mapped yet');
+      readout.textContent = 'Note ' + e.note + ', strength ' + e.vel + (e.lane ? ': ' + V.LANE[e.lane].name :
+        V.input.isPedalNote(e.note) ? ': hi-hat pedal (not counted as a hit)' : ': not mapped yet');
     });
     var offStatus = V.input.onStatus(function () {
       V.$('.conn', root).innerHTML = connectionHtml();
@@ -737,6 +738,7 @@
         var st = WIZARD_STEPS[i], lane = st[0];
         wiz.innerHTML = '<p class="wiz-step">Step ' + (i + 1) + ' of ' + WIZARD_STEPS.length + '</p>' +
           '<p class="wiz-ask" style="--c:' + V.LANE[lane].color + '"><span class="swatch-dot"></span>' + st[1] + '</p>' +
+          '<p class="wiz-note muted small" role="status"></p>' +
           '<div class="row"><button class="btn ghost" data-skip>I don’t have this one</button><button class="btn ghost" data-cancel-map>Cancel</button></div>';
         V.$$('[data-lane]', svg).forEach(function (g) { g.classList.toggle('target', g.dataset.lane === lane); });
         V.$('[data-skip]', wiz).addEventListener('click', function () { i++; render(); });
@@ -747,9 +749,17 @@
       }
       if (offWizard) offWizard();
       offWizard = V.input.onRaw(function (e) {
-        if (e.t - lastAt < 350 || i >= WIZARD_STEPS.length) return;
+        if (i >= WIZARD_STEPS.length || V.input.isPedalNote(e.note)) return;
+        if (e.t - lastAt < 350) return;
+        var want = WIZARD_STEPS[i][0], had = map[e.note];
+        // A pad that already has a drum keeps it, so one stray hit can't shift every later step.
+        if (had && had !== want) {
+          V.$('.wiz-note', wiz).textContent = 'That pad is already set as the ' + V.LANE[had].name.toLowerCase() +
+            '. Hit a different pad, or cancel and start again if that’s wrong.';
+          return;
+        }
         lastAt = e.t;
-        map[e.note] = WIZARD_STEPS[i][0];
+        map[e.note] = want;
         i++;
         render();
       });
