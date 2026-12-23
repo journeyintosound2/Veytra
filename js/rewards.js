@@ -35,7 +35,7 @@
   function stats() {
     var S = V.store, r = S.rewardsFor(), all = S.progress[S.activeId] || {}, hist = S.historyFor();
     var secs = Object.keys(r.log).reduce(function (t, k) { return t + r.log[k]; }, 0);
-    var s = { run: runs(r.log), mins: Math.floor(secs / 60), stars: S.totalStars(), full: 0, plays: 0, tries: 0, learned: 0, own: 0, jams: {}, both: { drums: false, piano: false }, combo: 0, best: 0, better: 0 };
+    var s = { run: runs(r.log), mins: Math.floor(secs / 60), stars: S.totalStars(), full: 0, plays: 0, tries: 0, learned: 0, own: 0, jams: {}, both: {}, loops: S.loopsFor().length, combo: 0, best: 0, better: 0 };
     Object.keys(all).forEach(function (id) {
       var p = all[id];
       s.plays += p.plays || 0;
@@ -47,7 +47,7 @@
       var jam = /^jam-([a-z]+)-/.exec(id);
       if (jam && p.stars) s.jams[jam[1]] = true;
       var l = V.lessonById(id);
-      if (l && p.plays) s.both[l.instrument === 'piano' ? 'piano' : 'drums'] = true;
+      if (l && p.plays) s.both[l.instrument || 'drums'] = true;
     });
     var first = {};
     hist.forEach(function (e) {
@@ -84,7 +84,8 @@
     { id: 'comeback', name: 'Welcome back', how: 'Pick it up again after a long break', icon: 'heart', color: '#FF4F79', need: 1, at: function (s) { return s.run.comeback ? 1 : 0; } },
     { id: 'jams', name: 'In the band', how: 'Earn a star on 3 jam songs', icon: 'note', color: '#F472B6', need: 3, at: function (s) { return Object.keys(s.jams).length; } },
     { id: 'own-song', name: 'My kind of music', how: 'Play along with a song of your own', icon: 'note', color: '#FFD23F', need: 1, at: function (s) { return s.own; } },
-    { id: 'both', name: 'Two instruments', how: 'Play something on the drums and on the piano', icon: 'keys', color: '#2ED3B7', need: 2, at: function (s) { return (s.both.drums ? 1 : 0) + (s.both.piano ? 1 : 0); } },
+    { id: 'both', name: 'Two instruments', how: 'Play something on two of the drums, piano and pads', icon: 'keys', color: '#2ED3B7', need: 2, at: function (s) { return Object.keys(s.both).length; } },
+    { id: 'loop-maker', name: 'Beat maker', how: 'Save a loop in the Pad studio', icon: 'loop', color: '#A06BFF', need: 1, at: function (s) { return s.loops; } },
     { id: 'weekly-3', name: 'Challenger', how: 'Finish 3 weekly challenges', icon: 'flag', color: '#FF9F1C', need: 3, at: function (s) { return s.weekly; } },
     { id: 'weekly-12', name: 'Champion', how: 'Finish 12 weekly challenges', icon: 'trophy', color: '#FFD23F', need: 12, at: function (s) { return s.weekly; } }
   ];
@@ -97,7 +98,7 @@
       };
     });
   }
-  function allBadges() { return BADGES.concat(worldBadges('drums'), worldBadges('piano')); }
+  function allBadges() { return V.INSTRUMENTS.reduce(function (all, i) { return all.concat(worldBadges(i)); }, BADGES); }
 
   var ICONS = {
     spark: '<path d="M12 2l2 7 7 3-7 3-2 7-2-7-7-3 7-3z"/>',
@@ -145,7 +146,7 @@
       { id: 'songs', need: 2, text: 'Play a whole song for stars, twice', at: function (w) { return w.songs; } },
       { id: 'slowly', need: 2, text: 'Use Learn slowly twice', at: function (w) { return w.learn; } },
       { id: 'again', need: 2, text: 'Go back and replay 2 lessons you’ve already starred', at: function (w) { return w.again; } },
-      { id: 'jam', need: 1, text: 'Play a jam song', at: function (w) { return w.jam; } }
+      { id: 'jam', need: 1, text: 'Play a jam song, or jam in the Pad studio', at: function (w) { return w.jam; } }
     ]
   ];
   function week() {
@@ -166,7 +167,7 @@
       w.gain += e.gain || 0;
       w.run = Math.max(w.run, e.run || 0);
       if (e.mode === 'learn') w.learn++;
-      if (/^jam-/.test(e.lesson)) w.jam++;
+      if (/^jam-|^pads-studio$/.test(e.lesson)) w.jam++;
       if (e.mode !== 'perform') return;
       if (e.acc >= 0.9) w.ninety++;
       if (e.stars === 3) w.three++;
@@ -254,10 +255,10 @@
           '<em>' + (c.done ? 'Done' : c.have + ' of ' + c.need + (c.unit ? ' ' + c.unit : '')) + '</em></li>';
       }).join('') + '</ul></section>';
     },
-    // Every badge, for the progress page. The other instrument's lesson badges only show once earned.
+    // Every badge, for the progress page. The other instruments' lesson badges only show once earned.
     badgesHtml: function () {
       var r = V.store.rewardsFor(), s = stats(), mine = V.instrument();
-      var list = BADGES.concat(worldBadges(mine), worldBadges(mine === 'piano' ? 'drums' : 'piano').filter(function (b) { return r.badges[b.id]; }));
+      var list = V.INSTRUMENTS.reduce(function (all, i) { return all.concat(worldBadges(i).filter(function (b) { return i === mine || r.badges[b.id]; })); }, BADGES);
       var got = list.filter(function (b) { return r.badges[b.id]; }), rest = list.filter(function (b) { return !r.badges[b.id]; });
       got.sort(function (a, b) { return r.badges[b.id] - r.badges[a.id]; });
       rest.sort(function (a, b) { return b.at(s) / b.need - a.at(s) / a.need; });

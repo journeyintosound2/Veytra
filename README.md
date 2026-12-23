@@ -1,8 +1,8 @@
 # Veytra
 
-Learn to play drums with an electronic drum kit, or piano with a digital piano. Notes fall towards the line; play each one as it lands. Lessons build up step by step, with stars, tempo goals and a player profile for each person, and you can play along with songs you own.
+Learn to play drums with an electronic drum kit, piano with a digital piano, or pads on a keyboard like the Arturia KeyLab. Notes fall towards the line; play each one as it lands. Lessons build up step by step, with stars, tempo goals and a player profile for each person, and you can play along with songs you own.
 
-Each player picks an instrument, and can swap at any time with the Drums and Piano buttons on the home screen.
+Each player picks an instrument, and can swap at any time with the Drums, Piano and Pads buttons on the home screen.
 
 ## Play it
 
@@ -41,9 +41,22 @@ If the piano is connected but no keys arrive, check its **PC Mode**: hold DEMO f
 
 The piano makes its own sound, so Veytra stays quiet when you play. The song and the backing band come out of the computer.
 
+### 4. Plug in a keyboard with pads
+
+Written for the Arturia KeyLab 61 MkII, and set up to recognise other common keyboards with pads by name. The keys play the piano lessons and the 16 pads play the pad lessons.
+
+1. Run a USB cable from the keyboard to the computer. A KeyLab needs no driver.
+2. Close Analog Lab, or you may hear everything twice.
+3. On the KeyLab, press the small round **Pad** button just left of the pads.
+4. Open the site in **Chrome** or **Edge**, choose **Pads**, then **Set up my pads**. Allow MIDI devices when the browser asks.
+5. Hit all 16 pads. If one lights up the wrong picture, use **Teach Veytra my pads** and hit them in order, 1 to 16.
+6. For the keys, choose **Piano**, then **Set up my piano**. If the notes sound an octave out, press **Oct −** and **Oct +** together.
+
+A KeyLab makes no sound of its own, so Veytra plays both the piano and the pads. Turn the piano sound off under **Your piano** if another music app is playing it. On a computer keyboard, the block from **1 2 3 4** down to **Z X C V** is laid out like the pads.
+
 ### The iPad question
 
-Safari, and every other browser on iPad and iPhone, doesn't support Web MIDI, so a web app on the iPad can't hear the kit or the piano. Apple hasn't committed to adding it. Options, from easiest to most work:
+Safari, and every other browser on iPad and iPhone, doesn't support Web MIDI, so a web app on the iPad can't hear the kit, the piano or the pads. Apple hasn't committed to adding it. Options, from easiest to most work:
 
 | Option | What it takes | Kit works? |
 |---|---|---|
@@ -95,6 +108,12 @@ The **Loud and soft** drum lessons and **Soft and loud** piano lessons score how
 ### Open and closed hi-hat
 
 Some kits send a different signal when the hi-hat pedal is up, and some don't. **Kit and settings → Check my hi-hat** finds out. If the kit can tell, five **Open the hi-hat** lessons appear at the end of the course. If not, they stay hidden and nothing else changes.
+
+### The pad course and the Pad studio
+
+There are 31 pad lessons in five levels: **First pads**, **Build a beat**, **Light and heavy**, **Bass and chords** and **Whole tracks**. Five of them are whole songs. Beside the falling notes is a picture of the 16 pads, and each one fills with colour as its next note gets close. The bottom row is drums, the row above has more drums, then bass notes, then chords. Each bass note sits under the chord it matches.
+
+The **Pad studio** has no notes and no score. Pick one of four sound kits, press Record, wait for four clicks and play. The loop goes round, and each time round is a new layer, so **Undo layer** takes off the last thing played. Save up to 30 loops for each player. They stay in that browser and go into the backup.
 
 ### Jam songs
 

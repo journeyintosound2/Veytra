@@ -13,6 +13,8 @@
     try { localStorage.setItem(PREFIX + key, JSON.stringify(val)); } catch (e) { /* storage blocked */ }
   }
 
+  var LOOPS_MAX = 30;      // saved loops for each player
+
   var DEFAULT_SETTINGS = {
     appSounds: 'auto',     // auto: only for on-screen pads and keys | always | never
     metronome: true,
@@ -32,8 +34,13 @@
     pianoSounds: 'auto',   // auto: only for on-screen and computer keys | always
     pianoLatencyMs: 0,     // the piano has its own timing correction
     pianoShift: 0,         // added to every key, for a piano that is set an octave out
+    controllerShift: 0,    // the same for a keyboard with pads, such as a KeyLab
+    controllerSound: true, // play the piano sound for a keyboard that makes none of its own
+    padSetupDone: false,   // the first-time setup for the pads
+    padLatencyMs: 0,       // the pads' own timing correction
+    padMap: null,          // {'channel:note': pad} after "Teach Veytra my pads"
     noteHelp: 'full',      // on the piano's falling notes: full (letters and fingers) | letters | none
-    midiKinds: null,       // {device name: 'piano'} once the piano setup has heard from it
+    midiKinds: null,       // {device name: 'piano' or 'both'} once a setup has heard from it
     hat: null,             // how this kit says its hi-hat is open: {way: 'note' | 'pedal' | 'none', ...} (see input.js)
     unlockAll: false
   };
@@ -46,6 +53,8 @@
     history: read('history', {}),     // {playerId: [one entry per go, oldest first]}
     rewards: cleanRewards(read('rewards', {})),   // {playerId: practice log, daily goal, badges ...} (see rewards.js)
     songs: cleanSongs(read('songs', {})),   // play-along songs: titles and timing only, never the recordings (see songs.js)
+
+    loops: cleanLoops(read('loops', {})),   // {playerId: loops saved in the Pad studio}
 
     saveSongs: function () { write('songs', this.songs); },
     saveRewards: function () { write('rewards', this.rewards); },
@@ -61,7 +70,7 @@
     setInstrument: function (name) {
       var p = this.active();
       if (!p) return;
-      p.instrument = name === 'piano' ? 'piano' : 'drums';
+      p.instrument = V.INSTRUMENTS.indexOf(name) > 0 ? name : 'drums';
       this.saveProfiles();
     },
     // Where this player started on the piano: 'new', 'basics', or nothing until they've been asked.
@@ -88,6 +97,8 @@
       delete this.progress[id];
       delete this.history[id];
       delete this.rewards[id];
+      delete this.loops[id];
+      write('loops', this.loops);
       write('history', this.history);
       this.saveRewards();
       if (this.activeId === id) this.activeId = this.profiles.length ? this.profiles[0].id : null;
@@ -104,7 +115,7 @@
       // Course stars only. Songs have their own, shown on each song.
       return Object.keys(all).reduce(function (s, k) {
         if (k.indexOf('song-') === 0 || k.indexOf('jam-') === 0) return s;
-        if (instrument && (k.indexOf('piano-') === 0) !== (instrument === 'piano')) return s;
+        if (instrument && instrument !== (/^(piano|pads)-/.exec(k) || [0, 'drums'])[1]) return s;
         return s + (all[k].stars || 0);
       }, 0);
     },
@@ -185,12 +196,28 @@
       return out;
     },
 
+    /* ---------- loops from the Pad studio ---------- */
+    loopsFor: function (profileId) { return this.loops[profileId || this.activeId] || []; },
+    // Saves a loop, over the one with the same id if there is one. Returns its id, or null if there's no room.
+    saveLoop: function (loop) {
+      var list = this.loops[this.activeId] || (this.loops[this.activeId] = []), i = list.findIndex(function (x) { return x.id === loop.id; });
+      if (i < 0 && list.length >= LOOPS_MAX) return null;
+      loop.id = i < 0 ? 'l' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) : loop.id;
+      if (i < 0) list.push(loop); else list[i] = loop;
+      write('loops', this.loops);
+      return loop.id;
+    },
+    removeLoop: function (id) {
+      this.loops[this.activeId] = this.loopsFor().filter(function (x) { return x.id !== id; });
+      write('loops', this.loops);
+    },
+
     /* ---------- backup ---------- */
     exportData: function () {
       return {
         app: 'veytra', format: 1, exported: new Date().toISOString(),
         profiles: this.profiles, active: this.activeId, progress: this.progress,
-        history: this.history, rewards: this.rewards, songs: this.songs, settings: this.settings
+        history: this.history, rewards: this.rewards, songs: this.songs, loops: this.loops, settings: this.settings
       };
     },
     // Checks a backup file's contents. Returns a short description, or null if it isn't a Veytra backup.
@@ -205,13 +232,15 @@
       if (!this.describeBackup(data)) return false;
       this.profiles = data.profiles.map(function (p) {
         var out = { id: p.id, name: String(p.name).slice(0, 16), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#FFD23F', created: +p.created || Date.now() };
-        if (p.instrument === 'piano') out.instrument = 'piano';
+        if (V.INSTRUMENTS.indexOf(p.instrument) > 0) out.instrument = p.instrument;
         if (p.pianoStart === 'new' || p.pianoStart === 'basics') out.pianoStart = p.pianoStart;
         return out;
       });
       this.progress = data.progress || {};
       this.history = (data.history && typeof data.history === 'object') ? data.history : {};
       this.rewards = cleanRewards(data.rewards);
+      this.loops = cleanLoops(data.loops);
+      write('loops', this.loops);
       // Songs set up on this computer are kept; the backup's timing wins where both have the same song.
       this.songs = Object.assign({}, this.songs, cleanSongs(data.songs));
       this.settings = Object.assign({}, DEFAULT_SETTINGS, (data.settings && typeof data.settings === 'object') ? data.settings : {});
@@ -263,6 +292,25 @@
     return out;
   }
 
+  // Loops can come from a backup file too. A layer is a list of taps: [pad, beat, strength].
+  function cleanLoops(all) {
+    var out = {};
+    Object.keys(all && typeof all === 'object' ? all : {}).forEach(function (id) {
+      if (!Array.isArray(all[id])) return;
+      out[id] = all[id].filter(function (x) { return x && /^l[a-z0-9]{4,20}$/.test(x.id) && Array.isArray(x.layers); }).slice(0, LOOPS_MAX).map(function (x) {
+        var bars = [1, 2, 4].indexOf(x.bars) >= 0 ? x.bars : 2;
+        return {
+          id: x.id, name: String(x.name || 'My loop').slice(0, 24), kit: /^[a-z]{1,12}$/.test(x.kit) ? x.kit : 'studio', bpm: V.clamp(Math.round(+x.bpm) || 92, 60, 150), bars: bars,
+          layers: x.layers.slice(0, 60).map(function (l) {
+            return (Array.isArray(l) ? l : []).slice(0, 400).filter(function (e) { return Array.isArray(e) && V.PAD_LANES.indexOf(e[0]) >= 0 && e[1] >= 0 && e[1] < bars * 4; })
+              .map(function (e) { return [e[0], +e[1], V.clamp(Math.round(+e[2]) || 90, 1, 127)]; });
+          })
+        };
+      });
+    });
+    return out;
+  }
+
   // log: {'2026-12-23': seconds played}. badges and weekly: {id: when it was earned}.
   // touch: how hard this player hits when playing softly and loudly, {drums: {soft, loud}, piano: ...}.
   function newRewards() { return { goal: 5, log: {}, badges: {}, weekly: {}, goalDay: '', touch: {} }; }
@@ -282,7 +330,7 @@
       c.weekly = times(r.weekly, /^\d{4}-\d\d-\d\d [a-z]{1,20}$/);
       c.goalDay = /^\d{4}-\d\d-\d\d$/.test(r.goalDay) ? r.goalDay : '';
       if (r.isNew === true) c.isNew = true;
-      ['drums', 'piano'].forEach(function (k) {
+      V.INSTRUMENTS.forEach(function (k) {
         var t = r.touch && r.touch[k];
         if (t && +t.soft >= 0 && +t.loud > 0) c.touch[k] = { soft: V.clamp(+t.soft, 0, 127), loud: V.clamp(+t.loud, 1, 127) };
       });

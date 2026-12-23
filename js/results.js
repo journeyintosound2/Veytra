@@ -61,6 +61,13 @@
     tom3: 'Look at the next tom just before you hit it, so your stick knows where to go.'
   };
 
+  // The same for the pads, by row.
+  function padTip(lane) {
+    var n = +lane.slice(1), name = V.LANE[lane].name.toLowerCase();
+    if (n > 12) return 'The ' + name + ' was your trickiest pad. Keep that finger resting on it, so there’s no reaching to do.';
+    return 'The ' + name + ' was your trickiest pad. Look at it a moment before you need it, and start moving early.';
+  }
+
   // One thing to work on, chosen from whatever stood out most.
   // Loud and soft, or open and closed, when a lesson asks for them.
   var TOUCH = {
@@ -69,14 +76,15 @@
     open: ['Open hi-hat', '#EAB308', 'Some open notes were still closed. Lift your foot a little earlier.'],
     closed: ['Closed hi-hat', '#A16207', 'Some closed notes were still open. Press the pedal right down, and get there early.']
   };
+  var PAD_TOUCH = { loud: 'Your loud taps could be bigger. Lift your finger a little higher, and let it drop.', soft: 'Your soft taps came out strong. Start with your finger almost touching the pad.' };
   function touchRows(r) {
     return Object.keys(TOUCH).filter(function (k) { return r.touch && r.touch[k][1] >= 3; }).map(function (k) { return { id: k, acc: r.touch[k][0] / r.touch[k][1] }; });
   }
 
-  function coachTip(r, weak) {
+  function coachTip(r, weak, pads) {
     if (r.total < 8) return '';
     var rough = touchRows(r).sort(function (a, b) { return a.acc - b.acc; })[0];
-    if (rough && rough.acc < 0.75) return TOUCH[rough.id][r.hands ? 3 : 2] || TOUCH[rough.id][2];
+    if (rough && rough.acc < 0.75) return (pads && PAD_TOUCH[rough.id]) || TOUCH[rough.id][r.hands ? 3 : 2] || TOUCH[rough.id][2];
     var m = r.medianOffset;
     if (weak && weak.acc < 0.75 && r.acc - weak.acc > 0.1) {
       return weak.name + ' was the trickiest part. Loop just that bit slowly until it feels easy, then play the whole song again.';
@@ -84,7 +92,7 @@
     var own = r.hands ? pianoTip(r) : '';
     if (own) return own;
     var lanes = r.hands ? [] : r.lanes.filter(function (x) { return x.total >= 4; }).sort(function (a, b) { return a.acc - b.acc; });
-    if (lanes.length > 1 && lanes[0].acc < 0.8 && lanes[1].acc - lanes[0].acc > 0.1) return DRUM_TIPS[lanes[0].lane];
+    if (lanes.length > 1 && lanes[0].acc < 0.8 && lanes[1].acc - lanes[0].acc > 0.1) return pads ? padTip(lanes[0].lane) : DRUM_TIPS[lanes[0].lane];
     if (r.acc >= 0.92 && Math.abs(m) < 20) return 'Clean and steady all the way through. ' + (r.hands ? 'That is what makes a tune easy to listen to.' : 'That is how a drummer holds a band together.');
     if (r.hitsTimed >= 6 && m <= -25) return 'You were a little ahead of the beat. Breathe out, relax your shoulders and let each beat come to you.';
     if (r.hitsTimed >= 6 && m >= 25) return 'You were a little behind the beat. Listen for the click and aim to land right with it.';
@@ -119,7 +127,7 @@
         return row((low ? 'Low ' : '') + V.noteName(x.lane), x, low ? V.HAND.L.color : V.HAND.R.color, false);
       }).join('') + '</ul></section>';
     } else if (drums.length) {
-      html += '<section class="panel"><h2>Each drum</h2><ul class="score-list">' +
+      html += '<section class="panel"><h2>Each ' + (/^p\d/.test(drums[0].lane) ? 'pad' : 'drum') + '</h2><ul class="score-list">' +
         drums.map(function (x) { return row(V.LANE[x.lane].name, x, V.LANE[x.lane].color, false); }).join('') + '</ul></section>';
     }
     var touch = touchRows(r);
@@ -140,13 +148,13 @@
     var root = document.getElementById('app');
     var l = V.lessonById(params.lessonId);
     var r = params.result;
-    var piano = l.instrument === 'piano';
+    var piano = l.instrument === 'piano', pads = l.instrument === 'pads';
     var rec = params.rec || {};
     var next = V.nextLesson(l);
     var nextOpen = next && V.isUnlocked(next);
     var onePart = r.section != null ? l.song[r.section] : null;
     var weak = r.mode === 'perform' ? weakestPart(r) : null;
-    var tip = r.mode === 'learn' ? '' : coachTip(r, weak);
+    var tip = r.mode === 'learn' ? '' : coachTip(r, weak, pads);
     var tipHtml = tip ? '<p class="coach"><strong>Coach tip.</strong> ' + esc(tip) + '</p>' : '';
     var slower = V.clamp(Math.round(Math.min(r.bpm, l.bpm) * 0.8 / 5) * 5, l.startBpm, l.bpm);
     if (l.audio) slower = V.songs.step(l, r.bpm, -1);
@@ -160,7 +168,7 @@
     if (r.mode === 'learn') {
       body = '<h1>You learned it</h1>' +
         '<p class="lede">You found every note. Now play it in time with the click.</p>' +
-        (r.wrong ? '<p class="muted">You tried ' + r.wrong + ' other ' + (piano ? 'key' : 'drum') + (r.wrong === 1 ? '' : 's') + ' along the way. That’s how you learn ' + (piano ? 'the keys' : 'the kit') + '.</p>' : '') + BUTTONS + newsHtml;
+        (r.wrong ? '<p class="muted">You tried ' + r.wrong + ' other ' + (piano ? 'key' : pads ? 'pad' : 'drum') + (r.wrong === 1 ? '' : 's') + ' along the way. That’s how you learn ' + (piano ? 'the keys' : pads ? 'the pads' : 'the kit') + '.</p>' : '') + BUTTONS + newsHtml;
       actions = '<button class="btn primary big" data-play="practice"' + (l.song && l.practice != null ? ' data-section="' + l.practice + '"' : '') + '>Practice it</button>' +
         '<button class="btn" data-play="perform">Play for stars</button>';
     } else if (r.mode === 'practice') {
@@ -197,7 +205,7 @@
         '<div><dt>Good</dt><dd>' + r.counts.good + '</dd></div>' +
         '<div><dt>Early or late</dt><dd>' + r.counts.ok + '</dd></div>' +
         '<div><dt>Missed</dt><dd>' + r.counts.miss + '</dd></div>' +
-        '<div><dt>' + (piano ? 'Extra notes' + (r.gentle ? ' (a few are fine)' : '') : 'Extra hits' + (r.gentle ? ' (not counted)' : '')) + '</dt><dd>' + r.counts.extra + '</dd></div>' +
+        '<div><dt>' + (piano ? 'Extra notes' + (r.gentle ? ' (a few are fine)' : '') : (pads ? 'Extra taps' : 'Extra hits') + (r.gentle ? ' (not counted)' : '')) + '</dt><dd>' + r.counts.extra + '</dd></div>' +
         (piano && r.holds.full + r.holds.short ? '<div><dt>Long notes held</dt><dd>' + r.holds.full + ' of ' + (r.holds.full + r.holds.short) + '</dd></div>' : '') +
         '<div><dt>Best run</dt><dd>' + r.maxCombo + '</dd></div>' +
         '</dl>' +

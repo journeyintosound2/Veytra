@@ -22,6 +22,19 @@ window.V = window.V || {};
   V.KEY_TO_LANE = {};
   V.LANES.forEach(function (lane) { V.KEY_TO_LANE[V.LANE[lane].key] = lane; });
 
+  // The sixteen pads of a pad controller, numbered as on the Arturia KeyLab: 1 is top left, 16 is
+  // bottom right. Listed from the bottom row up, which is also their order on the highway.
+  // key: the computer key, in the same four-by-four block. pads.js says what each one plays.
+  V.PAD_LANES = ['p13', 'p14', 'p15', 'p16', 'p9', 'p10', 'p11', 'p12', 'p5', 'p6', 'p7', 'p8', 'p1', 'p2', 'p3', 'p4'];
+  [
+    ['Chord 1', 'C1', '#C4A1FF', '1'], ['Chord 2', 'C2', '#A06BFF', '2'], ['Chord 3', 'C3', '#E08BFF', '3'], ['Chord 4', 'C4', '#8B8CFF', '4'],
+    ['Bass 1', 'B1', '#67E8F9', 'Q'], ['Bass 2', 'B2', '#3EC6FF', 'W'], ['Bass 3', 'B3', '#5B9DFF', 'E'], ['Bass 4', 'B4', '#2ED3B7', 'R'],
+    ['Clap', 'CP', '#FF8AC2', 'A'], ['Tom', 'TM', '#7FA0FF', 'S'], ['Shaker', 'SH', '#6EE7B7', 'D'], ['Crash', 'CR', '#FDBA74', 'F'],
+    ['Kick', 'KK', '#B8F35A', 'Z'], ['Snare', 'SN', '#FF4F79', 'X'], ['Hi-hat', 'HH', '#FFD23F', 'C'], ['Open hat', 'OH', '#FF9F1C', 'V']
+  ].forEach(function (d, i) {
+    V.LANE['p' + (i + 1)] = { name: d[0], short: d[1], color: d[2], key: d[3], cymbal: i === 11 || i > 13 };
+  });
+
   V.esc = function (s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -76,10 +89,11 @@ window.V = window.V || {};
     return V.slow || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   };
 
-  // What the current player is learning: 'drums' or 'piano'. Players from before the piano was added play drums.
+  // What the current player is learning: 'drums', 'piano' or 'pads'. Players from before the piano was added play drums.
+  V.INSTRUMENTS = ['drums', 'piano', 'pads'];
   V.instrument = function () {
     var p = V.store.active();
-    return p && p.instrument === 'piano' ? 'piano' : 'drums';
+    return p && V.INSTRUMENTS.indexOf(p.instrument) > 0 ? p.instrument : 'drums';
   };
 
   V.laneList = function (lanes) {

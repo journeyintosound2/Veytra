@@ -24,10 +24,24 @@
   function listeningTo(screen, params) {
     if (screen === 'kit' || screen === 'setup' || screen === 'hatcheck') return 'drums';
     if (screen === 'piano' || screen === 'pianosetup' || screen === 'chords') return 'piano';
+    if (screen === 'pads' || screen === 'padsetup' || screen === 'studio') return 'pads';
     if (screen === 'touch' && params.instrument) return params.instrument;
     if (screen !== 'play') return V.instrument();
     var l = params.lessonId ? V.lessonById(params.lessonId) : null;
-    return (l ? l.instrument : params.instrument) === 'piano' ? 'piano' : 'drums';
+    return (l ? l.instrument : params.instrument) || 'drums';
+  }
+
+  // The words and screens that go with each instrument.
+  var FOR = {
+    drums: { word: 'Drum', learn: 'Learn the drums', screen: 'kit', place: 'Kit', done: 'setupDone', label: 'Drums' },
+    piano: { word: 'Piano', learn: 'Learn the piano', screen: 'piano', place: 'Piano', done: 'pianoSetupDone', label: 'Piano' },
+    pads: { word: 'Pad', learn: 'Learn the pads', screen: 'pads', place: 'Pads', done: 'padSetupDone', label: 'Pads' }
+  };
+  // What's plugged in that can play the current instrument.
+  function plugged() {
+    var I = V.input;
+    if (I.state !== 'ready') return [];
+    return { drums: I.devices, piano: I.pianos, pads: I.padDevices }[V.instrument()];
   }
 
   /* ---------- shared bits ---------- */
@@ -50,15 +64,15 @@
     perform: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>'
   };
   function header() {
-    var p = V.store.active(), piano = V.instrument() === 'piano';
+    var p = V.store.active(), mine = FOR[V.instrument()];
     return '<header class="topbar">' +
-      '<button class="wordmark" data-go="home" aria-label="Veytra home">' + LOGO_SVG + '<span>Veytra<small>' + (piano ? 'Learn the piano' : 'Learn the drums') + '</small></span></button>' +
+      '<button class="wordmark" data-go="home" aria-label="Veytra home">' + LOGO_SVG + '<span>Veytra<small>' + mine.learn + '</small></span></button>' +
       (p ? '<nav class="nav" aria-label="Main">' + [['home', 'Lessons'], ['progress', 'My progress']].map(function (x) {
         return '<button data-go="' + x[0] + '"' + (App.screen === x[0] ? ' aria-current="page"' : '') + '>' + x[1] + '</button>';
       }).join('') + '</nav>' : '') +
       '<div class="topbar-right">' +
       (V.store.settings.unlockAll ? '<span class="open-chip" title="Every lesson is unlocked">Open mode</span>' : '') +
-      '<button class="kit-pill" data-go="' + (piano ? 'piano' : 'kit') + '" title="' + (piano ? 'Piano' : 'Kit') + ' and settings"><span class="dot" data-state="' + pillState() + '"></span><span class="kit-label">' + esc(V.input.statusLabel(V.instrument())) + '</span></button>' +
+      '<button class="kit-pill" data-go="' + mine.screen + '" title="' + mine.place + ' and settings"><span class="dot" data-state="' + pillState() + '"></span><span class="kit-label">' + esc(V.input.statusLabel(V.instrument())) + '</span></button>' +
       (p ? '<button class="player-chip" data-go="profiles" aria-label="Switch player"><span class="avatar" style="--c:' + p.color + '">' + initial(p.name) + '</span><span class="player-chip-name">' + esc(p.name) + '</span></button>' : '') +
       '</div></header>';
   }
@@ -69,7 +83,7 @@
     });
   }
 
-  function pillState() { return (V.instrument() === 'piano' ? V.input.hasPiano() : V.input.hasKit()) ? 'ready' : V.input.state === 'ready' ? 'nokit' : V.input.state; }
+  function pillState() { return plugged().length ? 'ready' : V.input.state === 'ready' ? 'nokit' : V.input.state; }
   function updateKitPills() {
     V.$$('.kit-pill .dot').forEach(function (d) { d.dataset.state = pillState(); });
     V.$$('.kit-label').forEach(function (l) { l.textContent = V.input.statusLabel(V.instrument()); });
@@ -101,26 +115,26 @@
   // Turns a finished "Check my timing" run into a saved correction and a sentence about it.
   function applyCalibration(cal, instrument) {
     if (!cal) return '';
-    var piano = instrument === 'piano';
-    if (cal.hitsTimed < 8) return piano ? 'Not enough notes to measure. Try again and play middle C with every click.' : 'Not enough hits to measure. Try again and hit the snare with every click.';
+    var piano = instrument === 'piano', pads = instrument === 'pads';
+    if (cal.hitsTimed < 8) return pads ? 'Not enough taps to measure. Try again and tap pad 14 with every click.' : piano ? 'Not enough notes to measure. Try again and play middle C with every click.' : 'Not enough hits to measure. Try again and hit the snare with every click.';
     var ms = V.clamp(Math.round(cal.medianOffset), -80, 150);
-    V.store.settings[piano ? 'pianoLatencyMs' : 'latencyMs'] = ms;
+    V.store.settings[pads ? 'padLatencyMs' : piano ? 'pianoLatencyMs' : 'latencyMs'] = ms;
     V.store.saveSettings();
     return Math.abs(ms) < 10 ? 'Your timing setup is spot on, so no correction is needed.'
-      : ms > 0 ? 'Your ' + (piano ? 'notes' : 'hits') + ' arrive about ' + ms + ' ms after the click. Veytra now corrects for that.'
-      : 'Your ' + (piano ? 'notes' : 'hits') + ' land about ' + (-ms) + ' ms before the click. Veytra now corrects for that.';
+      : ms > 0 ? 'Your ' + (piano ? 'notes' : pads ? 'taps' : 'hits') + ' arrive about ' + ms + ' ms after the click. Veytra now corrects for that.'
+      : 'Your ' + (piano ? 'notes' : pads ? 'taps' : 'hits') + ' land about ' + (-ms) + ' ms before the click. Veytra now corrects for that.';
   }
 
-  // The tabs across the top of the settings pages. The piano has a page of its own.
+  // The tabs across the top of the settings pages. The piano and the pads have pages of their own.
   function settingsTabs(current) {
     return '<div class="tabs" role="tablist">' +
-      [['kit', 'Your kit'], ['piano', 'Your piano'], ['sound', 'Sound'], ['settings', 'Settings and backup']].map(function (t) {
+      [['kit', 'Your kit'], ['piano', 'Your piano'], ['pads', 'Your pads'], ['sound', 'Sound'], ['settings', 'Settings and backup']].map(function (t) {
         return '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (current === t[0]) + '">' + t[1] + '</button>';
       }).join('') + '</div>';
   }
   function bindSettingsTabs(scope) {
     V.$$('.tabs [data-tab]', scope).forEach(function (b) {
-      b.addEventListener('click', function () { if (b.dataset.tab === 'piano') App.go('piano'); else App.go('kit', { tab: b.dataset.tab }); });
+      b.addEventListener('click', function () { if (FOR[b.dataset.tab]) App.go(b.dataset.tab); else App.go('kit', { tab: b.dataset.tab }); });
     });
   }
 
@@ -139,7 +153,7 @@
         return '<li><button class="player" data-id="' + p.id + '" style="--c:' + p.color + '">' +
           '<span class="avatar big">' + initial(p.name) + '</span>' +
           '<span class="player-name">' + esc(p.name) + '</span>' +
-          '<span class="player-stars">' + (p.instrument === 'piano' ? 'Piano, ' : 'Drums, ') + V.store.totalStars(p.id) + ' star' + (V.store.totalStars(p.id) === 1 ? '' : 's') + '</span></button>' +
+          '<span class="player-stars">' + (FOR[p.instrument] || FOR.drums).label + ', ' + V.store.totalStars(p.id) + ' star' + (V.store.totalStars(p.id) === 1 ? '' : 's') + '</span></button>' +
           '<button class="link remove" data-remove="' + p.id + '">Remove</button></li>';
       }).join('') +
       '<li><button class="player add" data-add aria-expanded="false"><span class="avatar big plus">+</span><span class="player-name">Add a player</span></button></li>' +
@@ -206,6 +220,7 @@
 
   function kitHint() {
     if (V.instrument() === 'piano') return V.pianoUi.hint();
+    if (V.instrument() === 'pads') return V.padUi.hint();
     if (V.input.hasKit()) return '';
     if (V.input.state === 'unsupported') {
       return '<aside class="hint panel"><p><strong>This browser can’t hear USB drum kits.</strong> You can still play every lesson with the on-screen pads. To use your kit, open Veytra in Chrome or Edge on a computer, Chromebook or Android tablet.</p></aside>';
@@ -240,11 +255,11 @@
     V.rewards.check();
     var nx = nextUp();
     var nxProg = V.store.lessonProgress(nx.id);
-    var piano = V.instrument() === 'piano', worlds = V.COURSES[V.instrument()].worlds.filter(V.worldOpen), warm = warmUp(nx);
+    var piano = V.instrument() === 'piano', pads = V.instrument() === 'pads', mine = FOR[V.instrument()], worlds = V.COURSES[V.instrument()].worlds.filter(V.worldOpen), warm = warmUp(nx);
     var max = V.courseLessons(V.instrument()).length * 3;
     root.innerHTML = header() +
       '<main class="wrap home">' +
-      '<div class="home-bar"><div class="switch" role="group" aria-label="Instrument">' + [['drums', 'Drums'], ['piano', 'Piano']].map(function (x) {
+      '<div class="home-bar"><div class="switch" role="group" aria-label="Instrument">' + V.INSTRUMENTS.map(function (id) { return [id, FOR[id].label]; }).map(function (x) {
         return '<button data-instrument="' + x[0] + '" aria-pressed="' + (V.instrument() === x[0]) + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
       (piano ? '<label class="basics"><input type="checkbox" role="switch" data-basics' + (V.store.knowsBasics() ? ' checked' : '') + '><i aria-hidden="true"></i><span><strong>I know the basics</strong><small>' +
@@ -262,9 +277,8 @@
       '</div>' +
       kitHint() +
       V.rewards.challengesHtml() +
-      V.songShelf() +
-      V.jamShelf() +
-      '<h2 class="path-title">' + (piano ? 'Piano' : 'Drum') + ' lessons</h2>' +
+      (pads ? V.padUi.shelf() : V.songShelf() + V.jamShelf()) +
+      '<h2 class="path-title">' + mine.word + ' lessons</h2>' +
       worlds.map(function (w, wi) {
         var got = w.lessons.reduce(function (t, l) { var lp = V.store.lessonProgress(l.id); return t + (lp ? lp.stars : 0); }, 0);
         var of = w.lessons.length * 3, finished = w.lessons.every(function (l) { var lp = V.store.lessonProgress(l.id); return lp && lp.stars; });
@@ -283,11 +297,11 @@
               '<span class="pad-meta">' + stars(lp ? lp.stars : 0, 'small') + (l.song ? '<span class="tag">Song</span>' : '') + '</span></span></button></li>';
           }).join('') + '</ol></details>';
       }).join('') +
-      (!piano && V.input.hasKit() && !V.store.settings.hat ? '<aside class="hint panel"><p><strong>Does your hi-hat pedal work?</strong> A ten-second check finds out. If it does, five more lessons appear here.</p><button class="btn" data-hatcheck>Check my hi-hat</button></aside>' : '') +
+      (!piano && !pads && V.input.hasKit() && !V.store.settings.hat ? '<aside class="hint panel"><p><strong>Does your hi-hat pedal work?</strong> A ten-second check finds out. If it does, five more lessons appear here.</p><button class="btn" data-hatcheck>Check my hi-hat</button></aside>' : '') +
       '<section class="foot-links row"><span class="muted">' + V.store.totalStars(null, V.instrument()) + ' of ' + max + ' stars earned.</span>' +
       '<label class="open-toggle" title="For development: unlocks every lesson"><input type="checkbox" data-open' + (V.store.settings.unlockAll ? ' checked' : '') + '> Open mode</label>' +
       '<button class="btn ghost" data-go="progress">My progress</button>' +
-      '<button class="btn ghost" data-go="' + (piano ? 'piano">Piano' : 'kit">Kit') + ' and settings</button></section>' +
+      '<button class="btn ghost" data-go="' + mine.screen + '">' + mine.place + ' and settings</button></section>' +
       '</main>';
 
     V.$('[data-open]', root).addEventListener('change', function (e) {
@@ -306,7 +320,7 @@
     V.$$('[data-instrument]', root).forEach(function (b) {
       b.addEventListener('click', function () { V.store.setInstrument(b.dataset.instrument); App.go('home'); });
     });
-    V.bindSongShelf(root);
+    if (pads) V.padUi.bindShelf(root); else V.bindSongShelf(root);
     V.$$('[data-jam]', root).forEach(function (b) {
       b.addEventListener('click', function () { App.go('lesson', { id: 'jam-' + b.dataset.jam + '-' + V.jams.suggest(b.dataset.jam) }); });
     });
@@ -323,12 +337,12 @@
       });
     });
     var skip = V.$('[data-skip-setup]', root);
-    if (skip) skip.addEventListener('click', function () { V.store.settings[piano ? 'pianoSetupDone' : 'setupDone'] = true; V.store.saveSettings(); App.go('home'); });
+    if (skip) skip.addEventListener('click', function () { V.store.settings[mine.done] = true; V.store.saveSettings(); App.go('home'); });
     var c = V.$('[data-connect]', root);
     if (c) c.addEventListener('click', function () {
       V.input.connectMidi().then(function () {
-        if (piano ? V.input.hasPiano() : V.input.hasKit()) { toast('Connected to ' + (piano ? V.input.pianos : V.input.devices)[0]); App.go('home'); }
-        else if (piano && V.input.state === 'ready') App.go('piano');
+        if (plugged().length) { toast('Connected to ' + plugged()[0]); App.go('home'); }
+        else if ((piano || pads) && V.input.state === 'ready') App.go(mine.screen);
         else if (V.input.state === 'ready') toast('No kit found. Check the USB cable and that the module is switched on.');
         else if (V.input.state === 'denied') toast('MIDI access was blocked. Allow it in the browser’s site settings.');
       });
@@ -359,14 +373,16 @@
   }
 
   function gridHtml(name, pat, l) {
-    var lanes = V.LANES.filter(function (l) { return pat[l]; });
+    var kit = l && l.kit ? V.pads.kitById(l.kit) : null;
+    function laneName(lane) { return kit ? V.pads.label(lane, kit) : V.LANE[lane].name; }
+    var lanes = V.LANES.concat(V.PAD_LANES).filter(function (l) { return pat[l]; });
     var steps = String(pat[lanes[0]]).replace(/[\s|]/g, '').length;
     var per = steps / 4;
     var html = '<figure class="grid-fig"><figcaption>' + esc(l ? patName(l, name) : PATTERN_NAMES[name] || name) + '</figcaption>' +
       '<div class="grid" style="--steps:' + steps + '">';
     lanes.forEach(function (l) {
       var s = String(pat[l]).replace(/[\s|]/g, '');
-      html += '<span class="grid-label" style="--c:' + V.LANE[l].color + '">' + V.LANE[l].name + '</span>';
+      html += '<span class="grid-label" style="--c:' + V.LANE[l].color + '">' + laneName(l) + '</span>';
       for (var i = 0; i < steps; i++) {
         var ch = s[i];
         var on = ch && ch !== '-' && ch !== '.';
@@ -395,7 +411,8 @@
     var l = V.lessonById(params.id);
     if (!l) return App.go('home');
     if (l.audio) return Screens.song(params);
-    var piano = l.instrument === 'piano';
+    var piano = l.instrument === 'piano', pads = l.instrument === 'pads', offPads = null;
+    if (pads) V.pads.use(l.kit);
     if (piano) V.piano.warm(l.free ? V.PIANO_FREE : V.pianoKeys(l));
     var prog = V.store.lessonProgress(l.id);
     var minBpm = Math.max(30, l.startBpm - 15);
@@ -422,10 +439,10 @@
     // Point out one place to start, from what this player has done with the lesson so far.
     var modeBtn = modeCards(l, params.heard);
 
-    var touch = V.touch.uses(l), plugged = piano ? V.input.hasPiano() : V.input.hasKit();
-    var touchHint = !touch.dyn ? '' : plugged && !V.touch.known(l.instrument)
+    var touch = V.touch.uses(l), isPlugged = pads ? V.input.hasPads() : piano ? V.input.hasPiano() : V.input.hasKit();
+    var touchHint = !touch.dyn ? '' : isPlugged && !V.touch.known(l.instrument)
       ? '<aside class="hint panel setup-card"><div><p><strong>First, show Veytra your soft and loud</strong></p><p class="muted">Everyone plays differently, so it listens to five soft notes and five loud ones. It takes ten seconds.</p></div><button class="btn primary" data-touch>Show my soft and loud</button></aside>'
-      : !plugged ? '<aside class="hint panel"><p><strong>This one listens to how hard you play.</strong> It needs a ' + (piano ? 'piano' : 'drum kit') + ' plugged in. On a computer keyboard, hold Shift for the loud notes. On-screen ' + (piano ? 'keys' : 'pads') + ' are only scored for timing.</p></aside>' : '';
+      : !isPlugged ? '<aside class="hint panel"><p><strong>This one listens to how hard you play.</strong> It needs a ' + (piano ? 'piano' : pads ? 'keyboard with pads' : 'drum kit') + ' plugged in. On a computer keyboard, hold Shift for the loud notes. On-screen ' + (piano ? 'keys' : 'pads') + ' are only scored for timing.</p></aside>' : '';
     if (touch.hat && !V.input.hasKit()) touchHint = '<aside class="hint panel"><p><strong>This one uses the hi-hat pedal.</strong> On a computer keyboard, hold Shift and press A for an open hi-hat.</p></aside>';
 
     var levels = l.jam ? '<section class="panel"><h2>' + (piano ? 'Pick your part' : 'Pick your beat') + '</h2><div class="levels" role="radiogroup" aria-label="' + (piano ? 'Pick your part' : 'Pick your beat') + '">' +
@@ -461,7 +478,7 @@
 
     var used = {};
     V.lessonBars(l).forEach(function (b) { Object.keys(l.patterns[b]).forEach(function (lane) { used[lane] = true; }); });
-    var usedList = V.LANES.filter(function (lane) { return used[lane]; }).map(function (lane) { return V.LANE[lane].name.toLowerCase(); });
+    var usedList = V.LANES.concat(V.PAD_LANES).filter(function (lane) { return used[lane]; }).map(function (lane) { return V.LANE[lane].name.toLowerCase(); });
     var usedNames = usedList.length > 1 ? usedList.slice(0, -1).join(', ') + ' and ' + usedList[usedList.length - 1] : usedList[0];
     var songMap = l.song ? '<div class="song-map-fig"><p class="muted small">The song, ' + lengthText + ' at full speed:</p>' +
       '<div class="songbar map">' + l.song.map(function (sec) {
@@ -481,7 +498,7 @@
       touchHint + levels + playPanel +
       '<div class="lesson-grid' + (l.free ? ' free' : '') + '">' +
       '<section class="how panel"><h2>How to play it</h2>' +
-      (l.free ? '' : piano ? V.pianoUi.handsFig(l) : '<div class="uses-fig">' + kitSvg(used) + '<p class="muted small">You’ll play: <strong>' + esc(usedNames) + '</strong></p></div>') +
+      (l.free ? '' : piano ? V.pianoUi.handsFig(l) : pads ? V.padUi.fig(l, used) : '<div class="uses-fig">' + kitSvg(used) + '<p class="muted small">You’ll play: <strong>' + esc(usedNames) + '</strong></p></div>') +
       (l.skill ? '<p class="skill"><span>New skill</span> ' + esc(l.skill) + '</p>' : '') + '<ol class="steps">' +
       l.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
       (l.tip ? '<p class="tip"><strong>Coach tip.</strong> ' + esc(l.tip) + '</p>' : '') +
@@ -495,6 +512,7 @@
       '</main>';
 
     bindGo(root);
+    if (pads) offPads = V.pads.bindGrid(V.$('.pad-fig', root));
     var touchBtn = V.$('[data-touch]', root);
     if (touchBtn) touchBtn.addEventListener('click', function () { App.go('touch', { instrument: l.instrument, back: { screen: 'lesson', params: { id: l.id } } }); });
     V.$$('[data-level]', root).forEach(function (b) {
@@ -521,6 +539,7 @@
         App.go('play', { lessonId: l.id, mode: mode, bpm: mode === 'learn' ? Math.min(chosen, l.startBpm) : chosen, section: section, hand: piano ? V.pianoUi.pickedHand(root, mode) : null });
       });
     });
+    return offPads;
   };
 
   /* ---------- Your kit: connection, test, mapping, timing, settings ---------- */
@@ -663,7 +682,7 @@
     bindGo(root);
     V.$$('.tabs [data-tab]', root).forEach(function (b) {
       b.addEventListener('click', function () {
-        if (b.dataset.tab === 'piano') { App.go('piano'); return; }
+        if (FOR[b.dataset.tab]) { App.go(b.dataset.tab); return; }
         V.$$('.tabs [data-tab]', root).forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); });
         V.$('.kit-grid', root).dataset.show = b.dataset.tab;
       });
@@ -970,6 +989,7 @@
   /* ---------- boot ---------- */
   // App drum sounds for on-screen pads and keys (and kit hits if the player wants them).
   V.input.onHit(function (h) {
+    if (V.PAD_LANES.indexOf(h.lane) >= 0) { V.pads.play(h.lane, null, h.vel); return; }      // pads have no sound of their own
     var mode = V.store.settings.appSounds;
     if (mode === 'never') return;
     if (mode === 'auto' && h.source === 'midi') return;
@@ -977,7 +997,8 @@
   });
   V.input.onKey(function (k) {
     if (!k.down) { V.piano.up(k.note); return; }
-    if (k.source !== 'midi' || V.store.settings.pianoSounds === 'always') V.piano.down(k.note, k.vel);
+    var s = V.store.settings, silent = V.input.isController(V.input.lastDevice);
+    if (k.source !== 'midi' || (silent ? s.controllerSound : s.pianoSounds === 'always')) V.piano.down(k.note, k.vel);
   });
   V.input.onStatus(updateKitPills);
 

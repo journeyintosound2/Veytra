@@ -1,7 +1,7 @@
 {
   "name": "Veytra",
   "short_name": "Veytra",
-  "description": "Learn to play drums or piano with your own instrument.",
+  "description": "Learn to play drums, piano or pads with your own instrument.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

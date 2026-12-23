@@ -1,5 +1,5 @@
 'use strict';
-/* The play screen, for drums and piano: the falling notes, the song bar across the top, and the controls. */
+/* The play screen, for drums, piano and pads: the falling notes, the song bar across the top, and the controls. */
 (function (V) {
   var Screens = V.screens = V.screens || {};
   var MODE_LABEL = { listen: 'Listening', learn: 'Learn slowly', practice: 'Practice', perform: 'Play for stars', free: 'Free play', calibrate: 'Hit the snare with each click' };
@@ -29,18 +29,18 @@
     var root = document.getElementById('app');
     var esc = V.esc;
     var calibrate = params.mode === 'calibrate';
-    var lesson = !calibrate ? V.lessonById(params.lessonId) : params.instrument === 'piano' ? V.PIANO_CALIBRATION : V.CALIBRATION;
+    var lesson = !calibrate ? V.lessonById(params.lessonId) : params.instrument === 'piano' ? V.PIANO_CALIBRATION : params.instrument === 'pads' ? V.PAD_CALIBRATION : V.CALIBRATION;
     if (!lesson) return App.go('home');
     var mode = params.mode;
-    var piano = lesson.instrument === 'piano';
+    var piano = lesson.instrument === 'piano', padded = lesson.instrument === 'pads';
     if (lesson.audio) {
       params.bpm = V.songs.snap(lesson, params.bpm || lesson.bpm);
       // The recording has to be in memory, at this speed, before the count-in can start.
       if (mode !== 'learn' && !V.songs.ready(lesson, params.bpm)) return V.loadSong(lesson, params);
     }
-    var session = new (piano ? V.PianoSession : V.Session)({ lesson: lesson, mode: mode, bpm: params.bpm || lesson.bpm, section: params.section, hand: params.hand });
+    var session = new (piano ? V.PianoSession : padded ? V.PadSession : V.Session)({ lesson: lesson, mode: mode, bpm: params.bpm || lesson.bpm, section: params.section, hand: params.hand });
     if (piano) V.piano.prepare(mode === 'calibrate' ? [60] : mode === 'free' ? V.PIANO_FREE : V.pianoKeys(lesson));
-    var pads = !piano && wantPads();     // the piano's on-screen keys are part of the picture
+    var pads = !piano && !padded && wantPads();     // the piano's on-screen keys and the sixteen pads are always there
     var canLoop = !!lesson.song && mode !== 'learn' && mode !== 'free';
     var live = mode === 'practice' && !lesson.audio;    // can the speed change without starting again?
     var leaveTo = calibrate ? (params.returnTo || 'kit') : 'lesson';
@@ -58,7 +58,7 @@
       '<div class="hud">' +
       '<button class="btn ghost hud-stop" data-pause aria-label="Pause">' + PAUSE_ICON + '<span>Pause</span></button>' +
       (mode === 'practice' || mode === 'free' ? '<button class="btn ghost" data-finish>Finish</button>' : '') +
-      '<div class="hud-title"><strong>' + esc(lesson.title) + '</strong><span>' + ((lesson.audio || lesson.jam) && !lesson.free ? esc(lesson.levelName) + ', ' : '') + (piano && calibrate ? 'Play middle C with each click' : MODE_LABEL[mode]) +
+      '<div class="hud-title"><strong>' + esc(lesson.title) + '</strong><span>' + ((lesson.audio || lesson.jam) && !lesson.free ? esc(lesson.levelName) + ', ' : '') + (piano && calibrate ? 'Play middle C with each click' : padded && calibrate ? 'Tap the snare, pad 14, with each click' : MODE_LABEL[mode]) +
       (partName ? ': ' + esc(partName) : '') + (session.hand ? ', ' + V.HAND[session.hand].word + ' hand' : '') + '</span></div>' +
       '<div class="hud-tempo">' +
       (live ? '<button class="btn ghost sq" data-tempo="-5" aria-label="Slower">−</button>' : '') +
@@ -67,11 +67,12 @@
         '<label class="toggle"><input type="checkbox" data-auto checked><span>Auto speed-up</span></label>' : '') +
       '</div>' +
       (scored ? '<div class="hud-score"><span class="acc">0%</span><span class="acc-label">Score</span></div>' : '') +
-      (piano ? '' : '<button class="btn ghost hud-pads" data-pads aria-pressed="' + pads + '">Pads</button>') +
+      (piano || padded ? '' : '<button class="btn ghost hud-pads" data-pads aria-pressed="' + pads + '">Pads</button>') +
       '</div>' +
       songBarHtml(session) +
-      '<div class="stage"><canvas aria-label="' + (piano ? 'Falling notes and piano keys' : 'Note highway') + '"></canvas></div>' +
-      (piano ? '' : '<div class="touchpads"' + (pads ? '' : ' hidden') + ' style="--n:' + Math.max(1, V.HIGHWAY_LANES.filter(function (l) { return session.usedLanes[l]; }).length) + '">' +
+      (padded ? '<div class="play-mid">' : '') + '<div class="stage"><canvas aria-label="' + (piano ? 'Falling notes and piano keys' : 'Note highway') + '"></canvas></div>' +
+      (padded ? '<div class="play-pads">' + V.pads.gridHtml({ used: session.usedLanes, kit: session.kit }) + '</div></div>' : '') +
+      (piano || padded ? '' : '<div class="touchpads"' + (pads ? '' : ' hidden') + ' style="--n:' + Math.max(1, V.HIGHWAY_LANES.filter(function (l) { return session.usedLanes[l]; }).length) + '">' +
       V.HIGHWAY_LANES.filter(function (l) { return session.usedLanes[l]; }).map(function (l) {
         return '<button class="tp' + (session.usedLanes[l] ? '' : ' unused') + '" data-lane="' + l + '" style="--c:' + V.LANE[l].color + '">' + (padCount <= 4 || window.innerWidth >= 900 ? V.LANE[l].name : V.LANE[l].short) + keyHint(l) + '</button>';
       }).join('') +
@@ -122,6 +123,12 @@
     var offHit = piano ? V.input.onKey(function (k) { lastHit = performance.now(); hw.key(k); session.key(k); })
       : V.input.onHit(function (h) { lastHit = performance.now(); hw.hitLane(h.lane); session.hit(h); });
     if (piano) hw.bindTouch();
+    var padEls = {}, offPads = null;
+    if (padded) {
+      offPads = V.pads.bindGrid(root);
+      V.$$('[data-pad]', root).forEach(function (b) { padEls[b.dataset.pad] = b; });
+      session.on('judge', function (ev) { if (ev.grade === 'demo') V.pads.flash(padEls[ev.lane]); });
+    }
     session.on('judge', function (ev) { hw.feedback(ev); });
     session.on('tempo', function (bpm) {
       bpmOut.textContent = bpm + ' BPM';
@@ -175,6 +182,7 @@
       lastTick = now;
       session.update(now);
       hw.draw(now);
+      if (padded) V.pads.showNext(padEls, session, now);
       showProgress(now);
       if (scored && now - lastHud > 200) {
         lastHud = now;
@@ -296,6 +304,8 @@
       if (session.track) session.track.stop(0.1);
       ro.disconnect();
       offHit();
+      if (offPads) offPads();
+      if (padded) V.pads.hush();
       document.removeEventListener('visibilitychange', onVis);
       document.removeEventListener('keydown', onKey);
       clearInterval(countTimer);

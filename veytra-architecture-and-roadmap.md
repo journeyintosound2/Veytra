@@ -138,3 +138,13 @@ A recording the family owns, with a simple scored beat on top. The recorded drum
 - **Course sizes**: drums 43 lessons in 6 levels, plus 5 when the hi-hat check passes. Piano 51 in 7 levels. All earlier ids are kept.
 - **Updates**: `sw.js` now always asks the server whether a file has changed, so an update can't mix old and new files. Cache is `veytra-v17`.
 - Checked with simulated playing only: every lesson and jam level in every mode, the old data and backup, offline use, and a processor slowed four times. Not yet tried on the real kit or piano: how hard "soft" and "loud" are, what the Turbo's pedal sends, and the balance of the band by ear.
+
+## Pads (23 Dec 2026)
+
+- `instrument` can now be `pads`. Lanes are `p1` to `p16`, numbered as printed on the KeyLab (1 top left, 16 bottom right). `V.PAD_LANES` lists them from the bottom row up. `V.LANES` is still drums only.
+- `js/pads.js` has the four sound kits, the picture of the pads and `PadSession`, which extends the drum session. `js/padcourse.js` has 31 lessons. `js/padpages.js` has setup, settings and the Pad studio with its looper.
+- **One device, two instruments**: a keyboard with pads is recognised by name and is kind `both`. Pads arrive on MIDI channel 10 (notes 36 to 51, from the bottom left), keys on any other channel. Its second port, named DAW or MIDIIN2, carries transport buttons and is ignored. The note numbers come from published KeyLab MkII mappings, so a changed preset may differ: "Teach Veytra my pads" saves a layout in `padMap`.
+- **Sound**: these keyboards are silent, so Veytra always plays the pads, and plays the piano when `controllerSound` is on. A digital piano still follows `pianoSounds`.
+- `controllerShift` corrects the octave on a keyboard with pads, separately from a digital piano's `pianoShift`.
+- Loops are in `veytra.loops`, `{playerId: [loop]}`, up to 30 each. They are checked when read, and are in the backup.
+- Checked with simulated playing only, not yet on a real KeyLab.

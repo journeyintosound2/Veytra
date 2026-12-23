@@ -163,7 +163,7 @@
     }
   }
 
-  // The piano's session (pianoengine.js) is built on this one and replaces the methods that differ.
+  // The sessions for the piano (pianoengine.js) and pads (pads.js) are built on this one and replace the methods that differ.
   Session.prototype = {
     latencySetting: 'latencyMs',
     makeChart: function (opts) { return V.buildChart(this.lesson, opts); },

@@ -10,7 +10,7 @@
   var Screens = V.screens = V.screens || {};
   var ENOUGH = 14;          // soft and loud must be at least this far apart to be told apart
   // Used until the player has done the check. MIDI strength runs from 1 to 127.
-  var USUAL = { drums: { soft: 45, loud: 110 }, piano: { soft: 40, loud: 95 } };
+  var USUAL = { drums: { soft: 45, loud: 110 }, piano: { soft: 40, loud: 95 }, pads: { soft: 45, loud: 105 } };
 
   function touchOf(instrument) { return V.store.rewardsFor().touch[instrument] || null; }
   function lineFor(instrument) {
@@ -23,7 +23,7 @@
     isLoud: function (h, instrument) {
       if (h.source === 'keys') return !!h.shift;
       if (h.source !== 'midi') return null;
-      var line = lineFor(instrument === 'piano' ? 'piano' : 'drums');
+      var line = lineFor(USUAL[instrument] ? instrument : 'drums');
       return line == null ? null : h.vel >= line;
     },
     known: function (instrument) { return !!touchOf(instrument); },
@@ -51,11 +51,11 @@
   // params: {instrument, back: {screen, params}}
   Screens.touch = function (params) {
     var App = V.app, ui = V.ui, root = document.getElementById('app');
-    var piano = (params.instrument || V.instrument()) === 'piano', who = piano ? 'piano' : 'drums';
+    var who = params.instrument || V.instrument(), piano = who === 'piano', pads = who === 'pads';
     var NEED = 5, got = { soft: [], loud: [] }, step = 'soft', off;
-    var thing = piano ? 'middle C, or any one key' : 'the snare';
+    var thing = piano ? 'middle C, or any one key' : pads ? 'any one pad' : 'the snare';
 
-    function leave() { var b = params.back || { screen: piano ? 'piano' : 'kit' }; App.go(b.screen, b.params); }
+    function leave() { var b = params.back || { screen: pads ? 'pads' : piano ? 'piano' : 'kit' }; App.go(b.screen, b.params); }
     root.innerHTML = ui.header() + '<main class="wrap setup"><button class="back" data-leave>Back</button><h1>Soft and loud</h1>' +
       '<section class="panel setup-panel touch-panel"></section></main>';
     var panel = V.$('.touch-panel', root);
@@ -64,7 +64,7 @@
       var soft = step === 'soft';
       panel.innerHTML = '<h2>' + (soft ? '1. Play ' + thing + ' softly, ' + NEED + ' times' : '2. Now play it loudly, ' + NEED + ' times') + '</h2>' +
         '<p class="muted">' + (soft ? 'As quiet as you can while still making a clear sound. Leave a little gap between each one.'
-          : piano ? 'Strong and full, from the weight of your arm. No need to thump.' : 'A good strong hit, straight down in the middle. No need to go wild.') + '</p>' +
+          : piano ? 'Strong and full, from the weight of your arm. No need to thump.' : pads ? 'A good firm tap, straight down in the middle. No need to thump.' : 'A good strong hit, straight down in the middle. No need to go wild.') + '</p>' +
         '<div class="touch-meter" aria-hidden="true"><i></i></div>' +
         '<ol class="touch-dots" aria-label="Hits so far">' + got[step].concat(Array(NEED - got[step].length).fill(null)).map(function (v) { return '<li class="' + (v == null ? '' : 'on') + '"></li>'; }).join('') + '</ol>' +
         '<p class="readout" role="status">' + (got[step].length ? NEED - got[step].length + ' more' : 'Waiting for the first one') + '</p>';
@@ -87,7 +87,7 @@
       var wrongWay = loud < soft - 5, flat = !wrongWay && loud - soft < ENOUGH;
       if (!wrongWay) { V.store.rewardsFor().touch[who] = { soft: Math.round(soft), loud: Math.round(Math.max(loud, 1)) }; V.store.saveRewards(); }
       panel.innerHTML = (wrongWay ? '<h2>Those came out the other way round</h2><p class="muted">The soft ones were louder than the loud ones. Have another go.</p>'
-        : flat ? '<h2>Those sounded about the same</h2><p class="muted">Try again with a bigger difference. If it keeps happening, ' + (piano ? 'the piano’s touch may be set to Fixed. Turn touch response on in its settings.' : 'the drum module may not be sending how hard you hit. That’s fine: the lessons still work, and only your timing is scored.') + '</p>'
+        : flat ? '<h2>Those sounded about the same</h2><p class="muted">Try again with a bigger difference. If it keeps happening, ' + (piano ? 'the piano’s touch may be set to Fixed. Turn touch response on in its settings.' : pads ? 'the pads may be set to one fixed strength. That’s fine: the lessons still work, and only your timing is scored.' : 'the drum module may not be sending how hard you hit. That’s fine: the lessons still work, and only your timing is scored.') + '</p>'
           : '<h2>Got it</h2><p class="muted">Veytra can tell your soft notes from your loud ones.</p>') +
         '<div class="touch-scale" aria-hidden="true"><span style="left:' + (100 * soft / 127).toFixed(1) + '%">Soft</span><span class="loud" style="left:' + (100 * loud / 127).toFixed(1) + '%">Loud</span></div>' +
         '<div class="row">' + (wrongWay || flat ? '<button class="btn primary" data-redo>Try again</button><button class="btn" data-leave2>Carry on</button>' : '<button class="btn primary" data-leave2>Done</button><button class="btn ghost" data-redo>Do it again</button>') + '</div>';
@@ -97,7 +97,7 @@
     ask();
     V.input.setMode(who);
     off = piano ? V.input.onKey(function (k) { if (k.down && k.source === 'midi') heard(k.vel); })
-      : V.input.onHit(function (h) { if (h.source === 'midi' && h.lane === 'snare') heard(h.vel); });
+      : V.input.onHit(function (h) { if (h.source === 'midi' && (pads || h.lane === 'snare')) heard(h.vel); });
     ui.bindGo(root);
     V.$('[data-leave]', root).addEventListener('click', leave);
     return off;

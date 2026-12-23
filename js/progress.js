@@ -36,7 +36,7 @@
       '<dl class="stat-row">' +
       '<div><dt>Last 7 days</dt><dd>' + week + '<span> min</span></dd></div>' +
       '<div><dt>All practice</dt><dd>' + (allSecs >= 3600 ? (Math.round(allSecs / 360) / 10) + '<span> hours</span>' : Math.round(allSecs / 60) + '<span> min</span>') + '</dd></div>' +
-      '<div><dt>' + (V.instrument() === 'piano' ? 'Piano' : 'Drum') + ' stars</dt><dd>' + totalStars + '<span> of ' + maxStars + '</span></dd></div>' +
+      '<div><dt>' + { drums: 'Drum', piano: 'Piano', pads: 'Pad' }[V.instrument()] + ' stars</dt><dd>' + totalStars + '<span> of ' + maxStars + '</span></dd></div>' +
       '<div><dt>Days practised</dt><dd>' + activeDays + '<span> of the last 14</span></dd></div>' +
       '</dl>' +
       '<section class="panel goal-panel"><div><h2>Daily goal</h2><p class="muted">Short and often beats one long go. Change it whenever you like.</p></div>' +

@@ -45,9 +45,12 @@
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       // Only the drums this lesson uses get a lane, so there is less to read.
       var used = this.session.usedLanes;
-      this.lanes = V.HIGHWAY_LANES.filter(function (l) { return used[l]; });
+      this.lanes = this.session.lanes || V.HIGHWAY_LANES.filter(function (l) { return used[l]; });
       if (!this.lanes.length) this.lanes = ['snare'];
-      var maxW = Math.min(this.w - 72, 820);
+      // A chord pad is named after its chord, which is short enough to fit any lane.
+      var kit = this.session.kit, names = this.names = {};
+      if (kit) this.lanes.forEach(function (l) { if (V.PAD_LANES.indexOf(l) >= 12) names[l] = V.pads.label(l, kit); });
+      var maxW = Math.min(this.w - (this.w > 480 ? 72 : 44), 820);
       this.laneW = Math.min(maxW / this.lanes.length, 150);
       this.hwW = Math.max(this.laneW * this.lanes.length, Math.min(maxW, 300));
       this.laneW = this.hwW / this.lanes.length;
@@ -189,7 +192,7 @@
           c.font = '700 ' + (lw > 70 ? 14 : 12) + 'px ' + BODY;
           c.textAlign = 'center';
           c.fillStyle = used ? col : MUTED;
-          c.fillText(lw > 84 ? V.LANE[lane].name : V.LANE[lane].short, x + lw / 2, hitY + nh / 2 + 20);
+          c.fillText(self.names[lane] || (lw > 84 ? V.LANE[lane].name : V.LANE[lane].short), x + lw / 2, hitY + nh / 2 + 20);
           c.globalAlpha = 1;
         });
         // The kick has no lane of its own, so it gets a tag on the end of the strike line.
