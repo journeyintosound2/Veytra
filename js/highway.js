@@ -469,31 +469,8 @@
         c.globalAlpha = 1;
       }
 
-      // Streak
-      if (s.combo >= 4 && s.mode !== 'learn' && s.mode !== 'listen') {
-        c.textAlign = 'right';
-        c.font = '900 ' + (w > 600 ? 30 : 24) + 'px ' + DISPLAY;
-        c.fillStyle = GOLD;
-        c.fillText(String(s.combo), x0 + hwW - 8, 34);
-        c.font = '700 12px ' + BODY;
-        c.fillStyle = MUTED;
-        c.fillText('in a row', x0 + hwW - 8, 58);
-      }
-
-      // Count-in
-      if (beat < 0 && s.running) {
-        var num = Math.floor(beat) + s.leadIn + 1;
-        var cf = beat - Math.floor(beat);
-        c.textAlign = 'center';
-        c.font = '700 ' + (w > 600 ? 18 : 15) + 'px ' + BODY;
-        c.fillStyle = MUTED;
-        c.fillText('Get ready', w / 2, h * 0.42 - Math.min(w, h) * 0.15);
-        c.globalAlpha = 1 - cf * 0.7;
-        c.font = '900 ' + Math.round(Math.min(w, h) * 0.22) + 'px ' + DISPLAY;
-        c.fillStyle = HEAD;
-        c.fillText(String(Math.max(1, num)), w / 2, h * 0.42);
-        c.globalAlpha = 1;
-      }
+      this.drawStreak(c, x0 + hwW - 8);
+      this.drawCountIn(c, beat);
 
       // Learn-mode prompt
       if (s.mode === 'learn' && s.paused && group) {
@@ -512,7 +489,43 @@
         c.fillText(msg, w / 2, ty + 1);
       }
 
-      // Banner (tempo up, etc.)
+      this.drawBanner(c, now);
+    },
+
+    /* ---------- shared with the piano's note display (pianoroll.js) ---------- */
+    drawStreak: function (c, right) {
+      var s = this.session, w = this.w;
+      if (s.combo >= 4 && s.mode !== 'learn' && s.mode !== 'listen') {
+        c.textAlign = 'right';
+        c.font = '900 ' + (w > 600 ? 30 : 24) + 'px ' + DISPLAY;
+        c.fillStyle = GOLD;
+        c.fillText(String(s.combo), right, 34);
+        c.font = '700 12px ' + BODY;
+        c.fillStyle = MUTED;
+        c.fillText('in a row', right, 58);
+      }
+    },
+
+    drawCountIn: function (c, beat) {
+      var s = this.session, w = this.w, h = this.h;
+      if (beat < 0 && s.running) {
+        var num = Math.floor(beat) + s.leadIn + 1;
+        var cf = beat - Math.floor(beat);
+        c.textAlign = 'center';
+        c.font = '700 ' + (w > 600 ? 18 : 15) + 'px ' + BODY;
+        c.fillStyle = MUTED;
+        c.fillText('Get ready', w / 2, h * 0.42 - Math.min(w, h) * 0.15);
+        c.globalAlpha = 1 - cf * 0.7;
+        c.font = '900 ' + Math.round(Math.min(w, h) * 0.22) + 'px ' + DISPLAY;
+        c.fillStyle = HEAD;
+        c.fillText(String(Math.max(1, num)), w / 2, h * 0.42);
+        c.globalAlpha = 1;
+      }
+    },
+
+    // Tempo up, how the last loop went, and so on.
+    drawBanner: function (c, now) {
+      var w = this.w, h = this.h;
       if (this.banner) {
         var ba = (now - this.banner.t0) / 1800;
         if (ba >= 1) this.banner = null;
@@ -578,4 +591,5 @@
 
   V.Highway = Highway;
   V.hexA = hexA;
+  V.draw = { roundRect: roundRect, mix: mix, flashAmt: flashAmt };
 })(window.V);

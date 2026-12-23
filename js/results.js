@@ -11,7 +11,7 @@
     if (Math.abs(m) < 12) return 'Your timing sat right on the beat.';
     if (m < 0) return 'You tended to play a little early, by about ' + (-m) + ' ms. Relax and let each beat come to you.';
     return 'You tended to play a little late, by about ' + m + ' ms. Listen for the click and arrive with it.' +
-      (m > 35 ? ' If this happens every time, run Check my timing on the Your kit page.' : '');
+      (m > 35 ? ' If this happens every time, run Check my timing in the settings.' : '');
   }
 
   // "a little early" / "a little late" for one drum or one part, or nothing if it was on the beat.
@@ -19,6 +19,17 @@
     if (x.hitsTimed < 4 || Math.abs(x.meanOffset) < 25) return '';
     var g = x.meanOffset < 0 ? V.GRADE.early : V.GRADE.late;
     return '<span class="lean" style="--c:' + g.color + '">a little ' + g.text.toLowerCase() + '</span>';
+  }
+
+  var PIANO_TIP = {
+    hold: 'Some long notes were let go early. Keep the key down until the end of the block reaches it.',
+    L: 'The left hand needs a little more time. Choose Left only and loop it slowly, then add the right.',
+    R: 'The right hand needs a little more time. Choose Right only and loop it slowly, then add the left.'
+  };
+  function pianoTip(r) {
+    if (r.holds.full + r.holds.short >= 3 && r.holds.short / (r.holds.full + r.holds.short) > 0.25) return PIANO_TIP.hold;
+    if (r.hands.length === 2 && Math.abs(r.hands[0].acc - r.hands[1].acc) > 0.1) return PIANO_TIP[r.hands[0].acc < r.hands[1].acc ? 'R' : 'L'];
+    return '';
   }
 
   function row(name, x, color, flag) {
@@ -57,9 +68,11 @@
     if (weak && weak.acc < 0.75 && r.acc - weak.acc > 0.1) {
       return weak.name + ' was the trickiest part. Loop just that bit slowly until it feels easy, then play the whole song again.';
     }
-    var lanes = r.lanes.filter(function (x) { return x.total >= 4; }).sort(function (a, b) { return a.acc - b.acc; });
+    var own = r.hands ? pianoTip(r) : '';
+    if (own) return own;
+    var lanes = r.hands ? [] : r.lanes.filter(function (x) { return x.total >= 4; }).sort(function (a, b) { return a.acc - b.acc; });
     if (lanes.length > 1 && lanes[0].acc < 0.8 && lanes[1].acc - lanes[0].acc > 0.1) return DRUM_TIPS[lanes[0].lane];
-    if (r.acc >= 0.92 && Math.abs(m) < 20) return 'Clean and steady all the way through. That is how a drummer holds a band together.';
+    if (r.acc >= 0.92 && Math.abs(m) < 20) return 'Clean and steady all the way through. ' + (r.hands ? 'That is what makes a tune easy to listen to.' : 'That is how a drummer holds a band together.');
     if (r.hitsTimed >= 6 && m <= -25) return 'You were a little ahead of the beat. Breathe out, relax your shoulders and let each beat come to you.';
     if (r.hitsTimed >= 6 && m >= 25) return 'You were a little behind the beat. Listen for the click and aim to land right with it.';
     if (r.counts.miss / r.total > 0.15) return 'A few notes got away. Try it 10 BPM slower and keep your eyes on the line, not on your hands.';
@@ -82,7 +95,16 @@
   function report(r, weak) {
     var drums = r.lanes.filter(function (x) { return x.total > 0; });
     var html = '<div class="report">';
-    if (drums.length) {
+    if (r.hands) {
+      if (r.hands.length > 1) {
+        html += '<section class="panel"><h2>Each hand</h2><ul class="score-list">' + r.hands.map(function (x) { return row(V.HAND[x.hand].name, x, V.HAND[x.hand].color, false); }).join('') + '</ul></section>';
+      }
+      html += '<section class="panel"><h2>Each key</h2><ul class="score-list">' + drums.map(function (x) {
+        // The same letter can turn up in two octaves, so say which is the low one.
+        var low = x.lane < V.MIDDLE_C;
+        return row((low ? 'Low ' : '') + V.noteName(x.lane), x, low ? V.HAND.L.color : V.HAND.R.color, false);
+      }).join('') + '</ul></section>';
+    } else if (drums.length) {
       html += '<section class="panel"><h2>Each drum</h2><ul class="score-list">' +
         drums.map(function (x) { return row(V.LANE[x.lane].name, x, V.LANE[x.lane].color, false); }).join('') + '</ul></section>';
     }
@@ -98,6 +120,7 @@
     var root = document.getElementById('app');
     var l = V.lessonById(params.lessonId);
     var r = params.result;
+    var piano = l.instrument === 'piano';
     var rec = params.rec || {};
     var next = V.nextLesson(l);
     var nextOpen = next && V.isUnlocked(next);
@@ -115,7 +138,7 @@
     if (r.mode === 'learn') {
       body = '<h1>You learned it</h1>' +
         '<p class="lede">You found every note. Now play it in time with the click.</p>' +
-        (r.wrong ? '<p class="muted">You tried ' + r.wrong + ' other drum' + (r.wrong === 1 ? '' : 's') + ' along the way. That’s how you learn the kit.</p>' : '');
+        (r.wrong ? '<p class="muted">You tried ' + r.wrong + ' other ' + (piano ? 'key' : 'drum') + (r.wrong === 1 ? '' : 's') + ' along the way. That’s how you learn ' + (piano ? 'the keys' : 'the kit') + '.</p>' : '');
       actions = '<button class="btn primary big" data-play="practice"' + (l.song && l.practice != null ? ' data-section="' + l.practice + '"' : '') + '>Practice it</button>' +
         '<button class="btn" data-play="perform">Play for stars</button>';
     } else if (r.mode === 'practice') {
@@ -133,7 +156,7 @@
         : '<button class="btn primary big" data-play="perform" data-bpm="' + r.bpm + '">Play for stars at ' + speed(r.bpm).replace('Full', 'full') + '</button>' + keep;
     } else {
       var full = l.audio ? '' : ' (' + l.bpm + ' BPM)';
-      var head = ['Nearly there', 'You’ve got it', 'Great groove', 'Rock solid'][r.stars];
+      var head = ['Nearly there', 'You’ve got it', piano ? 'Lovely playing' : 'Great groove', piano ? 'Beautifully played' : 'Rock solid'][r.stars];
       var sub = [
         'Try it a little slower, or use Learn slowly to lock in the pattern.',
         'Play it again to tighten it up. 80% earns two stars.',
@@ -152,7 +175,8 @@
         '<div><dt>Good</dt><dd>' + r.counts.good + '</dd></div>' +
         '<div><dt>Early or late</dt><dd>' + r.counts.ok + '</dd></div>' +
         '<div><dt>Missed</dt><dd>' + r.counts.miss + '</dd></div>' +
-        '<div><dt>Extra hits' + (r.gentle ? ' (not counted)' : '') + '</dt><dd>' + r.counts.extra + '</dd></div>' +
+        '<div><dt>' + (piano ? 'Extra notes' + (r.gentle ? ' (a few are fine)' : '') : 'Extra hits' + (r.gentle ? ' (not counted)' : '')) + '</dt><dd>' + r.counts.extra + '</dd></div>' +
+        (piano && r.holds.full + r.holds.short ? '<div><dt>Long notes held</dt><dd>' + r.holds.full + ' of ' + (r.holds.full + r.holds.short) + '</dd></div>' : '') +
         '<div><dt>Best run</dt><dd>' + r.maxCombo + '</dd></div>' +
         '</dl>' +
         '<p class="muted">' + timingSentence(r) + ' Played at ' + speed(r.bpm).replace('Full', 'full') + '.</p>';
@@ -163,7 +187,7 @@
       actions =
         (weak ? '<button class="btn' + (lead === 'part' ? ' primary big' : '') + '" data-play="practice" data-section="' + weak.index + '" data-bpm="' + slower + '">Practise this bit: ' + esc(weak.name) + '</button>' : '') +
         (canNext ? '<button class="btn' + (lead === 'next' ? ' primary big' : '') + '" data-next>Next lesson: ' + esc(next.title) + '</button>' : '') +
-        (harder && r.stars >= 2 ? '<button class="btn" data-harder>Next beat: ' + esc(harder.levelName) + '</button>' : '') +
+        (harder && r.stars >= 2 ? '<button class="btn" data-harder>Next ' + (piano ? 'part' : 'beat') + ': ' + esc(harder.levelName) + '</button>' : '') +
         '<button class="btn' + (lead === 'again' ? ' primary big' : '') + '" data-play="perform" data-bpm="' + r.bpm + '">Play again</button>' +
         (r.bpm < l.bpm && r.stars >= 2 ? '<button class="btn" data-play="perform" data-bpm="' + faster + '">Try at ' + speed(faster).replace('Full', 'full') + '</button>' : '') +
         (r.stars < 2 && !weak ? '<button class="btn" data-play="practice" data-bpm="' + Math.max(l.startBpm - 10, Math.min(r.bpm, l.startBpm)) + '"' +
@@ -183,7 +207,8 @@
         V.audio.ensure();
         App.go('play', {
           lessonId: l.id, mode: b.dataset.play, bpm: +(b.dataset.bpm || r.bpm),
-          section: b.dataset.section != null ? +b.dataset.section : null
+          section: b.dataset.section != null ? +b.dataset.section : null,
+          hand: r.hand && (b.dataset.play === 'practice' || b.dataset.play === 'learn') ? r.hand : null
         });
       });
     });
@@ -191,6 +216,6 @@
     if (up) up.addEventListener('click', function () { App.go('lesson', { id: harder.id }); });
     var n = V.$('[data-next]', root);
     if (n) n.addEventListener('click', function () { App.go('lesson', { id: next.id }); });
-    V.$('[data-back]', root).addEventListener('click', function () { App.go('lesson', { id: l.id, section: r.section }); });
+    V.$('[data-back]', root).addEventListener('click', function () { App.go('lesson', { id: l.id, section: r.section, hand: r.hand }); });
   };
 })(window.V);

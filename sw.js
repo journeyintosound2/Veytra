@@ -1,12 +1,13 @@
 /* Offline support: keeps Veytra working without internet once it has loaded.
    Bump VERSION whenever you change any file so devices pick up the update. */
-var VERSION = 'veytra-v11';
+var VERSION = 'veytra-v13';
 // The drum recordings rarely change, so they keep their own cache and aren't downloaded again on every update.
 var SOUNDS = 'veytra-sounds-v1';
 var SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/styles.css',
   'js/core.js', 'js/storage.js', 'js/input.js', 'js/audio.js',
   'js/band.js', 'js/lessons.js', 'js/songs.js', 'js/beat.js', 'js/songpages.js', 'js/engine.js', 'js/highway.js', 'js/play.js', 'js/results.js', 'js/setup.js', 'js/progress.js', 'js/app.js',
+  'js/pianolessons.js', 'js/pianosound.js', 'js/pianoengine.js', 'js/pianoroll.js', 'js/pianopages.js', 'js/pianosongs.js', 'js/chords.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'fonts/inter-latin-wght-normal.woff2'
 ];

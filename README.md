@@ -1,8 +1,8 @@
 # Veytra
 
-Learn to play drums with a real electronic drum kit. Notes fall down coloured lanes; hit the matching pad as they reach the line. Lessons build from finding each drum to full grooves and fills, with stars, tempo goals and a player profile for each person in the house.
+Learn to play drums with an electronic drum kit, or piano with a digital piano. Notes fall towards the line; play each one as it lands. Lessons build up step by step, with stars, tempo goals and a player profile for each person, and you can play along with songs you own.
 
-This first prototype is drums only. Keyboard lessons can be added later on the same engine.
+Each player picks an instrument, and can swap at any time with the Drums and Piano buttons on the home screen.
 
 ## Play it
 
@@ -27,9 +27,23 @@ The kit's own sound still comes from the module (its headphone or output jack). 
 
 To choose where Veytra's sound plays, go to **Your kit → Sound**. Pick the speakers (for example the Mac's built-in speakers if sound is going to the drum module's headphones). Chrome only lists speakers after you allow the microphone once; Veytra switches it straight off and never records. Turn **Hear your kit through these speakers** to **On** to hear the kit through those speakers too.
 
+### 3. Plug in the piano
+
+Written for the Yamaha Portable Grand DGX-620. Most digital pianos with a USB socket work the same way. If the piano already works with Melodics on this computer, the cable and driver are already right: skip to step 4.
+
+1. Use a cable from the piano's **USB TO HOST** socket (the square one) to the computer, with no hub in between. The flat USB TO DEVICE socket is for memory sticks and won't work.
+2. The DGX-620's manual asks for Yamaha's **USB-MIDI driver** to be installed first, on both Mac and Windows. Get it from Yamaha's support site.
+3. Connect the cable, then switch the piano on. If you unplug or switch off, wait about six seconds before going again.
+4. Close Melodics and any other music program, because on some computers only one program can use the piano at a time.
+5. Open the site in **Chrome** or **Edge**, choose **Piano**, then **Set up my piano**. Allow MIDI devices when the browser asks. The three steps connect the piano, find middle C and check the timing.
+
+If the piano is connected but no keys arrive, check its **PC Mode**: hold DEMO for more than a second and choose OFF. PC1 stops the keys being sent.
+
+The piano makes its own sound, so Veytra stays quiet when you play. The song and the backing band come out of the computer.
+
 ### The iPad question
 
-Safari, and every other browser on iPad and iPhone, doesn't support Web MIDI, so a web app on the iPad can't hear the kit. Apple hasn't committed to adding it. Options, from easiest to most work:
+Safari, and every other browser on iPad and iPhone, doesn't support Web MIDI, so a web app on the iPad can't hear the kit or the piano. Apple hasn't committed to adding it. Options, from easiest to most work:
 
 | Option | What it takes | Kit works? |
 |---|---|---|
@@ -77,6 +91,18 @@ The song is kept in that browser on that computer. It is never uploaded, and it 
 
 Keep song files out of this folder. `.gitignore` blocks common audio files as a safety net.
 
+### Playing along on the piano
+
+Add a song the same way. After you save the beat, Veytra works out the song's chords from the recording and shows them bar by bar.
+
+**The chords are a draft to check.** Play the song with the chords on top and listen for clashes. Press a bar to change it, or play the right chord on the piano and Veytra fills it in. It can then change every other bar with the same mistake. A dotted outline marks bars it was less sure of.
+
+There are four parts to choose from: **One note**, **Chords**, **Two hands** and **Keep the pulse**.
+
+Its limits: plain major and minor chords only, at most two chords in a bar, and songs with four beats in a bar and a steady tempo. It plays the song's chords, not its melody. In tests on made-up songs with known chords it got about 98% of half-bars right. Real recordings are harder, and their accuracy hasn't been measured.
+
+The chords stay in the browser with the song's timing, and go into a backup.
+
 ### Writing new lessons
 
 Lessons live in `js/lessons.js`. Each bar is a drum grid, one character per step:
@@ -101,6 +127,8 @@ Lessons live in `js/lessons.js`. Each bar is a drum grid, one character per step
 - `chords` (one per bar) and `style` (`eighths`, `pulse`, `dance`, `half`) drive the backing band. Leave them out for click only.
 - To write a whole song, use `song` instead of `form`. The notes at the top of `js/lessons.js` explain it, and "Your first rock beat" is a worked example.
 
+Piano lessons live in `js/pianolessons.js`, where the notes at the top explain the format: `R: 'C D E:2'` is right hand, C, D, then E held for two beats.
+
 All grooves are original or are basic patterns every drummer learns. To keep clear of copyright, don't add lessons that recreate a specific recorded song's drum part or melody.
 
 ## Files
@@ -119,6 +147,13 @@ js/beat.js            finds the tempo and beat one, and slows a song without cha
 js/songpages.js       the play-along screens
 js/engine.js          song clock, timing judge, learn/practice/perform modes
 js/highway.js         the falling-note display
+js/chords.js          works out a song's chords from the recording
+js/pianolessons.js    the piano course
+js/pianoengine.js     piano timing: held notes, chords, one hand at a time
+js/pianoroll.js       the falling notes over a keyboard
+js/pianosound.js      Veytra's own piano sound
+js/pianopages.js      choosing an instrument, piano setup and settings
+js/pianosongs.js      piano parts for your songs, and the page for checking chords
 js/play.js            the play screen
 js/results.js         the results screen
 js/setup.js           first-time kit setup steps
@@ -134,7 +169,7 @@ No build step and no dependencies. Never add commercial songs to this folder: th
 ## Ideas for next steps
 
 - Native iPad wrapper so the kit works on the iPad.
-- Keyboard (piano) lessons: a second lane layout keyed to MIDI note numbers, same engine.
+- A second level of piano lessons.
 - Hit strength (velocity) lessons for accents and dynamics.
 - A lesson editor so kids can write grooves for each other.
 - Practice streaks and a weekly goal.

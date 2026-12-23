@@ -1,5 +1,5 @@
 'use strict';
-/* Veytra core: shared namespace, kit lanes and small helpers. */
+/* Veytra core: shared namespace, drum kit lanes and small helpers. */
 window.V = window.V || {};
 
 (function (V) {
@@ -74,6 +74,12 @@ window.V = window.V || {};
     if (e === 'simple') return true;
     if (e === 'full') return false;
     return V.slow || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  };
+
+  // What the current player is learning: 'drums' or 'piano'. Players from before the piano was added play drums.
+  V.instrument = function () {
+    var p = V.store.active();
+    return p && p.instrument === 'piano' ? 'piano' : 'drums';
   };
 
   V.laneList = function (lanes) {

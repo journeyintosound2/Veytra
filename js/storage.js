@@ -28,6 +28,11 @@
     audioOutputLabel: '',  // its name, to find it again if the id changes
     effects: 'auto',       // auto: simpler visuals if this computer struggles | full | simple
     setupDone: false,      // the first-time kit setup has been finished or skipped
+    pianoSetupDone: false, // the same for the piano
+    pianoSounds: 'auto',   // auto: only for on-screen and computer keys | always
+    pianoLatencyMs: 0,     // the piano has its own timing correction
+    pianoShift: 0,         // added to every key, for a piano that is set an octave out
+    midiKinds: null,       // {device name: 'piano'} once the piano setup has heard from it
     unlockAll: false
   };
 
@@ -49,6 +54,12 @@
       return this.profiles.find(function (p) { return p.id === id; }) || null;
     },
     setActive: function (id) { this.activeId = id; this.saveProfiles(); },
+    setInstrument: function (name) {
+      var p = this.active();
+      if (!p) return;
+      p.instrument = name === 'piano' ? 'piano' : 'drums';
+      this.saveProfiles();
+    },
     addProfile: function (name, color) {
       var p = {
         id: 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
@@ -73,10 +84,14 @@
       var all = this.progress[profileId || this.activeId] || {};
       return all[lessonId] || null;
     },
-    totalStars: function (profileId) {
+    totalStars: function (profileId, instrument) {
       var all = this.progress[profileId || this.activeId] || {};
       // Course stars only. Songs have their own, shown on each song.
-      return Object.keys(all).reduce(function (s, k) { return s + (k.indexOf('song-') === 0 ? 0 : all[k].stars || 0); }, 0);
+      return Object.keys(all).reduce(function (s, k) {
+        if (k.indexOf('song-') === 0) return s;
+        if (instrument && (k.indexOf('piano-') === 0) !== (instrument === 'piano')) return s;
+        return s + (all[k].stars || 0);
+      }, 0);
     },
     recordResult: function (lessonId, r) {
       if (!this.activeId) return null;
@@ -148,7 +163,9 @@
     importData: function (data) {
       if (!this.describeBackup(data)) return false;
       this.profiles = data.profiles.map(function (p) {
-        return { id: p.id, name: String(p.name).slice(0, 16), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#FFD23F', created: +p.created || Date.now() };
+        var out = { id: p.id, name: String(p.name).slice(0, 16), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#FFD23F', created: +p.created || Date.now() };
+        if (p.instrument === 'piano') out.instrument = 'piano';
+        return out;
       });
       this.progress = data.progress || {};
       this.history = (data.history && typeof data.history === 'object') ? data.history : {};
@@ -165,6 +182,21 @@
     }
   };
 
+  function cleanBreaks(m) {
+    var at = +m.offset || 0;
+    return (Array.isArray(m.breaks) ? m.breaks : []).slice(0, 10).map(function (b) { return { from: +(b && b.from), to: +(b && b.to) }; })
+      .filter(function (b) { var ok = b.from > at && b.to > b.from && b.to < +m.last; if (ok) at = b.to; return ok; });
+  }
+  // The chords for the piano: one entry per bar, 'C', 'C|F' for a change halfway, or '-' for none.
+  function cleanChords(m, out) {
+    var g = m.chordGrid, one = '(?:-|[A-G][#b]?m?)', ok = new RegExp('^' + one + '(?:\\|' + one + ')?$');
+    if (!Array.isArray(m.chords) || !g || m.chords.length > 2000 || !m.chords.every(function (c) { return typeof c === 'string' && ok.test(c); })) return;
+    out.chords = m.chords.slice();
+    out.chordGrid = { bpm: +g.bpm || 0, offset: +g.offset || 0 };
+    out.chordCheck = (Array.isArray(m.chordCheck) ? m.chordCheck : []).map(Number).filter(function (n) { return n >= 0 && n < m.chords.length; });
+    out.songKey = /^[A-G][#b]?m?$/.test(m.songKey) ? m.songKey : 'C';
+    out.cents = V.clamp(Math.round(+m.cents) || 0, -50, 50);
+  }
   // Song details can come from a backup file, so check everything before using it.
   function cleanSongs(all) {
     var out = {};
@@ -175,8 +207,14 @@
         key: k, title: String(m.title || 'My song').slice(0, 40), added: +m.added || 0,
         bpm: +m.bpm, offset: +m.offset || 0, last: +m.last, loud: +m.loud || 0.2,
         volume: m.volume == null ? 1 : V.clamp(+m.volume || 0, 0, 2), click: !!m.click,
-        parts: m.parts.slice(0, 100).map(function (p, i) { return { name: String(p && p.name || 'Part ' + (i + 1)).slice(0, 14), play: !p || p.play !== false }; })
+        v: +m.v || 1, breaks: cleanBreaks(m),
+        parts: m.parts.slice(0, 100).map(function (p, i) {
+          var out = { name: String(p && p.name || 'Part ' + (i + 1)).slice(0, 14), play: !p || p.play !== false };
+          if (p && p.piano === false) out.piano = false;      // drums and piano can rest in different parts
+          return out;
+        })
       };
+      cleanChords(m, out[k]);
     });
     return out;
   }

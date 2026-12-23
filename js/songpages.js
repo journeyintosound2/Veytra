@@ -22,17 +22,17 @@
 
   /* ---------- the shelf on the home screen ---------- */
   function songStars(key) {
-    return V.songs.LEVELS.reduce(function (t, l) {
+    return V.songs.levels(V.instrument()).reduce(function (t, l) {
       var p = V.store.lessonProgress('song-' + key + '-' + l.id);
       return t + (p ? p.stars : 0);
     }, 0);
   }
 
   V.songShelf = function () {
-    var S = V.songs, list = S.list(), max = S.LEVELS.length * 3;
+    var S = V.songs, list = S.list(), piano = V.instrument() === 'piano', max = S.levels(V.instrument()).length * 3;
     return '<section class="world songs" style="--wc:#F472B6">' +
       '<div class="world-head"><div class="world-title"><span class="world-ico" aria-hidden="true">' + NOTE + '</span><div><h2>Play along</h2>' +
-      '<p>Drum a simple beat over a song you own.</p></div></div>' +
+      '<p>' + (piano ? 'Play the chords of a song you own, along with the recording.' : 'Drum a simple beat over a song you own.') + '</p></div></div>' +
       '<label class="btn file-btn">Add a song<input type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.flac" data-add-song></label></div>' +
       '<p class="song-msg cal-msg" role="status" hidden></p>' +
       (list.length ? '<ol class="pads">' + list.map(function (m) {
@@ -77,19 +77,22 @@
     var key = from ? from.audio.key : params.key;
     var meta = S.meta(key);
     if (!meta) return App.go('home');
+    var piano = (from ? from.instrument : V.instrument()) === 'piano', levels = S.levels(piano ? 'piano' : 'drums');
+    // The piano needs the song's chords, so they're worked out the first time.
+    if (piano && !S.hasChords(meta)) return App.go('chords', { key: key });
     var levelId = from ? from.levelId : params.level;
     if (!levelId) {
-      // Suggest the easiest beat this player hasn't earned two stars on.
-      var todo = S.LEVELS.find(function (x) { var p = V.store.lessonProgress('song-' + key + '-' + x.id); return !p || p.stars < 2; });
-      levelId = (todo || S.LEVELS[S.LEVELS.length - 1]).id;
+      // Suggest the easiest one this player hasn't earned two stars on.
+      var todo = levels.find(function (x) { var p = V.store.lessonProgress('song-' + key + '-' + x.id); return !p || p.stars < 2; });
+      levelId = (todo || levels[levels.length - 1]).id;
     }
     var l = S.lesson(key, levelId);
     var prog = V.store.lessonProgress(l.id);
     var rate = S.rate(l, params.bpm || (prog && prog.practiceBpm) || l.bpm);
     var parts = l.song.map(function (p, i) { return { name: p.name, index: i, rest: p.rest }; }).filter(function (p) { return !p.rest; });
     var part = params.section != null ? params.section : l.practice;
-    var used = {};
-    l.song.forEach(function (p) { if (!p.rest) p.bars.forEach(function (b) { Object.keys(l.patterns[b]).forEach(function (lane) { used[lane] = true; }); }); });
+    var used = {}, chords = piano ? S.chordList(meta) : null;
+    if (!piano) l.song.forEach(function (p) { if (!p.rest) p.bars.forEach(function (b) { Object.keys(l.patterns[b]).forEach(function (lane) { used[lane] = true; }); }); });
     var shown = Object.keys(l.patterns).filter(function (n) { return n !== 'rest'; });
 
     function mode(id, title, text) {
@@ -100,14 +103,14 @@
       '<main class="wrap lesson song-page" style="--wc:' + l.world.color + '">' +
       '<button class="back" data-go="home">All lessons</button>' +
       '<div class="lesson-head"><p class="eyebrow">Play along, ' + clock(meta.last) + '</p><h1>' + esc(meta.title) + '</h1></div>' +
-      '<section class="panel"><h2>Pick your beat</h2><div class="levels" role="radiogroup" aria-label="Pick your beat">' +
-      S.LEVELS.map(function (x, i) {
+      '<section class="panel"><h2>' + (piano ? 'Pick your part' : 'Pick your beat') + '</h2><div class="levels" role="radiogroup" aria-label="' + (piano ? 'Pick your part' : 'Pick your beat') + '">' +
+      levels.map(function (x, i) {
         var p = V.store.lessonProgress('song-' + key + '-' + x.id);
         return '<button class="level" role="radio" aria-checked="' + (x.id === levelId) + '" data-level="' + x.id + '"><span class="level-n">' + (i + 1) + '</span>' +
           '<strong>' + x.name + '</strong><span class="muted small">' + x.blurb + '</span>' + ui.stars(p ? p.stars : 0, 'small') + '</button>';
       }).join('') + '</div></section>' +
       '<section class="play-panel panel"><div class="modes">' +
-      mode('listen', 'Listen', 'Hear the beat over the song') +
+      mode('listen', 'Listen', piano ? 'Hear your part over the song' : 'Hear the beat over the song') +
       mode('learn', 'Learn slowly', 'No song yet. Notes wait for you') +
       mode('practice', 'Practice', 'Loops one part of the song') +
       mode('perform', 'Play for stars', 'The whole song, scored') + '</div>' +
@@ -117,20 +120,26 @@
       }).join('') + '</div></fieldset>' +
       '<fieldset class="seg parts"><legend>Practise which part?</legend><div class="seg-opts">' + parts.map(function (p) {
         return '<label><input type="radio" name="part" value="' + p.index + '"' + (p.index === part ? ' checked' : '') + '><span>' + esc(p.name) + '</span></label>';
-      }).join('') + '</div></fieldset></div></section>' +
+      }).join('') + '</div></fieldset>' + (piano ? V.pianoUi.handPicker(l, params.hand) : '') + '</div></section>' +
+      (piano ? '<section class="panel"><h2>The chords in this song</h2><p class="muted small">Press one to hear it. The numbers are right-hand fingers, and 1 is the thumb.</p>' + V.pianoUi.chordCards(chords) + '</section>' : '') +
       '<div class="lesson-grid">' +
-      '<section class="how panel"><h2>How to play it</h2><div class="uses-fig">' + ui.kitSvg(used) +
-      '<p class="muted small">You’ll play: <strong>' + esc(V.laneList(V.LANES.filter(function (x) { return used[x]; }))) + '</strong></p></div>' +
+      '<section class="how panel"><h2>How to play it</h2>' + (piano ? V.pianoUi.handsFig(l) : '<div class="uses-fig">' + ui.kitSvg(used) +
+      '<p class="muted small">You’ll play: <strong>' + esc(V.laneList(V.LANES.filter(function (x) { return used[x]; }))) + '</strong></p></div>') +
       '<ol class="steps">' + l.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
       '<p class="tip"><strong>Coach tip.</strong> ' + esc(l.tip) + '</p></section>' +
       '<section class="pattern panel"><h2>' + (shown.length > 1 ? 'The patterns' : 'The pattern') + '</h2><div class="pattern-grid">' +
-      shown.map(function (n) { return ui.gridHtml(n, l.patterns[n], l); }).join('') + '</div>' +
+      shown.map(function (n) { return piano ? V.pianoUi.barHtml(n, l) : ui.gridHtml(n, l.patterns[n], l); }).join('') + '</div>' +
       '<p class="muted small">The third star needs full speed.</p></section></div>' +
-      '<section class="panel song-admin"><div><h2>For grown-ups</h2><p class="muted small">' + tempoText(meta.bpm) + '. The recording is kept only in this browser.</p></div><div class="row">' +
+      '<section class="panel song-admin"><div><h2>' + (piano ? 'Something not right?' : 'For grown-ups') + '</h2><p class="muted small">' + tempoText(meta.bpm) + '. The recording is kept only in this browser.</p></div><div class="row">' +
+      (piano ? '<button class="btn" data-fix-chords>Fix the chords</button>' : '') +
       '<button class="btn" data-fix>Fix the beat or parts</button><button class="btn ghost" data-remove-song>Remove this song</button></div></section>' +
       '</main>';
 
     ui.bindGo(root);
+    if (piano) {
+      V.pianoUi.bindChordCards(root);
+      V.$('[data-fix-chords]', root).addEventListener('click', function () { V.audio.ensure(); App.go('chords', { key: key }); });
+    }
     function chosenBpm() { return l.bpm * +V.$('input[name=rate]:checked', root).value; }
     function chosenPart() { var p = V.$('input[name=part]:checked', root); return p ? +p.value : null; }
     V.$$('[data-level]', root).forEach(function (b) {
@@ -145,7 +154,7 @@
       b.addEventListener('click', function () {
         V.audio.ensure();
         var m = b.dataset.mode;
-        App.go('play', { lessonId: l.id, mode: m, bpm: m === 'learn' ? l.startBpm : chosenBpm(), section: m === 'practice' ? chosenPart() : null });
+        App.go('play', { lessonId: l.id, mode: m, bpm: m === 'learn' ? l.startBpm : chosenBpm(), section: m === 'practice' ? chosenPart() : null, hand: piano ? V.pianoUi.pickedHand(root, m) : null });
       });
     });
     V.$('[data-fix]', root).addEventListener('click', function () { V.audio.ensure(); App.go('songsetup', { key: key }); });
@@ -162,6 +171,8 @@
   function waiting(title, text) {
     document.getElementById('app').innerHTML = '<div class="play song-wait"><div role="status"><span class="spin" aria-hidden="true"></span><h1>' + V.esc(title) + '</h1><p class="muted">' + text + '</p></div></div>';
   }
+  V.songWaiting = waiting;
+  V.songProblem = why;
   V.loadSong = function (lesson, params) {
     var gone = false;
     waiting(lesson.title, V.songs.rate(lesson, params.bpm) === 1 ? 'Getting the song ready.' : 'Slowing the song down. This takes a few seconds.');
@@ -196,11 +207,16 @@
     var App = V.app, S = V.songs, ui = V.ui, esc = V.esc, A = V.audio;
     var root = document.getElementById('app');
     var buf = S._loaded.buf;
+    // Drums and piano can each sit out different parts of a song.
+    var piano = V.instrument() === 'piano', who = piano ? 'piano' : 'drums';
     // Work on a copy, so leaving without saving changes nothing.
     var m = had ? JSON.parse(JSON.stringify(had)) : {
-      key: key, title: title || 'My song', added: Date.now(), bpm: found.bpm, offset: found.offset,
+      key: key, title: title || 'My song', added: Date.now(), bpm: found.bpm, offset: found.offset, breaks: found.breaks,
       last: found.last, loud: found.loud, volume: 1, click: false, parts: null
     };
+    // Songs set up before Veytra could follow a stop and restart (version 2) are matched afresh.
+    if (had && !(had.v >= 2)) { m.bpm = found.bpm; m.offset = found.offset; m.breaks = found.breaks; m.last = found.last; m.parts = null; }
+    m.v = 2;
     var saved = false;
 
     // Beat one of bar one: the first bar line that has some of the song in its bar.
@@ -208,8 +224,9 @@
       var bar = 240 / m.bpm;
       m.offset = ((m.offset % bar) + bar) % bar;
       while (m.offset + bar <= found.first + 0.1) m.offset += bar;
-      var fresh = S.defaultParts(m), old = m.parts || [];
-      m.parts = fresh.map(function (p, i) { return old[i] || p; });
+      // Keep names and ticks the grown-up has set, unless the parts themselves have changed.
+      var fresh = S.defaultParts(m, found), old = m.parts;
+      m.parts = old && old.length === fresh.length ? old : fresh;
     }
     settle();
 
@@ -217,7 +234,7 @@
       '<main class="wrap song-setup" style="--wc:#F472B6">' +
       '<button class="back" data-leave>' + (had ? 'Back to the song' : 'Cancel') + '</button>' +
       '<h1>Match the beat</h1>' +
-      '<p class="lede muted">A job for a grown-up, once per song.</p>' +
+      '<p class="lede muted">' + (piano ? 'Once per song. After this, Veytra works out the chords.' : 'A job for a grown-up, once per song.') + '</p>' +
       '<label class="field song-name"><span>Song name</span><input name="title" maxlength="40" autocomplete="off" value="' + esc(m.title) + '"></label>' +
       '<section class="panel"><h2>1. Is the click in time?</h2>' +
       (had || found.sure ? '' : '<p class="cal-msg">Veytra isn’t sure about this one, so listen closely.</p>') +
@@ -236,13 +253,14 @@
       '</div></details></section>' +
       '<section class="panel"><h2>2. Is the high click on the 1?</h2>' +
       '<p class="muted">Count along: <strong>1</strong>, 2, 3, 4. The high click should land on the 1, where a line of the song usually begins. If it lands on another number, move it along until it fits.</p>' +
-      '<div class="row"><button class="btn" data-shift>Move the 1 along a beat</button></div></section>' +
-      '<section class="panel"><h2>3. Where do the drums play?</h2>' +
+      '<div class="row"><button class="btn" data-shift="-1">Move the 1 along a beat</button></div>' +
+      '<div class="breaks"></div></section>' +
+      '<section class="panel"><h2>3. Where ' + (piano ? 'does the piano' : 'do the drums') + ' play?</h2>' +
       '<p class="muted">Untick any part to just listen, such as a quiet beginning. You can rename the parts too, for example Verse or Chorus.</p>' +
       '<ol class="part-list"></ol></section>' +
       '<section class="panel"><h2>Sound</h2>' +
       '<label class="slider"><span>Song volume</span><input type="range" name="volume" min="0.2" max="2" step="0.05" value="' + m.volume + '"></label>' +
-      '<label class="check"><input type="checkbox" name="click"' + (m.click ? ' checked' : '') + '><span>Keep the click going while they play</span></label></section>' +
+      '<label class="check"><input type="checkbox" name="click"' + (m.click ? ' checked' : '') + '><span>Keep the click going while ' + (piano ? 'you' : 'they') + ' play</span></label></section>' +
       '<div class="row song-save"><button class="btn primary big" data-save>Save this song</button></div>' +
       '</main>';
 
@@ -251,8 +269,21 @@
     var src = null, startPos = 0, startAt = 0, nextBeat = 0, pos = 0, timer = 0, raf = 0, taps = null, partEnd = null;
 
     function songTime(perf) { return startPos + A.perfToCtx(perf) - startAt; }
+    // Every beat that gets a click: [{t, one}]. There are none in a break, where the pulse floats.
+    var grid = [];
+    function makeGrid() {
+      var spb = 60 / m.bpm;
+      grid = [];
+      for (var k = -Math.floor(m.offset / spb); k < 0; k++) grid.push({ t: m.offset + k * spb, n: ((k % 4) + 4) % 4 });
+      S.layout(m).forEach(function (p) {
+        if (!p.gap) for (var i = 0; i < p.bars * 4; i++) grid.push({ t: p.from + i * spb, n: i % 4 });
+      });
+    }
     // The first beat that hasn't had its click yet.
-    function aim(from) { nextBeat = Math.ceil((from - m.offset) * m.bpm / 60 - 1e-6); }
+    function aim(from) {
+      nextBeat = grid.findIndex(function (g) { return g.t >= from - 1e-6; });
+      if (nextBeat < 0) nextBeat = grid.length;
+    }
     function play(from, until) {
       stop();
       A.ensure();
@@ -275,38 +306,47 @@
     function clicks() {
       var now = startPos + A.ctx.currentTime - startAt;
       if (now >= buf.duration || (partEnd && now >= partEnd)) { stop(); return; }
-      for (;;) {
-        var t = m.offset + nextBeat * 60 / m.bpm;
+      while (nextBeat < grid.length) {
+        var t = grid[nextBeat].t;
         if (t > now + 0.12) break;
         // While someone taps, the click stays quiet so it can't lead them.
-        if (!taps && t >= startPos - 0.001) A.click(startAt + t - startPos, ((nextBeat % 4) + 4) % 4 === 0);
+        if (!taps && t >= startPos - 0.001) A.click(startAt + t - startPos, grid[nextBeat].n === 0);
         nextBeat++;
       }
     }
     function show() {
-      var t = songTime(performance.now()), beat = Math.floor((t - m.offset) * m.bpm / 60 + 0.02), n = ((beat % 4) + 4) % 4;
+      var t = songTime(performance.now()), n = -1;
+      for (var i = nextBeat; i >= 0; i--) if (grid[i] && grid[i].t <= t + 0.01) { if (t - grid[i].t < 60 / m.bpm + 0.02) n = grid[i].n; break; }
       head.style.left = V.clamp(100 * t / buf.duration, 0, 100) + '%';
       counts.forEach(function (c, i) { c.classList.toggle('on', !taps && i === n); });
       raf = requestAnimationFrame(show);
     }
     function changed() {
       settle();
+      makeGrid();
       if (src) aim(startPos + A.ctx.currentTime - startAt + 0.12);
       render();
     }
+    function on(p) { return piano ? p.piano !== false : p.play; }
     function render() {
       V.$('.tempo-out', root).textContent = tempoText(m.bpm);
       bpmIn.value = Math.round(m.bpm * 100) / 100;
-      var list = V.$('.part-list', root), at = m.offset, bar = 240 / m.bpm;
+      var list = V.$('.part-list', root), lay = S.layout(m);
       list.innerHTML = m.parts.map(function (p, i) {
-        var from = at;
-        at += S.partBars(m, i) * bar;
-        return '<li><input type="checkbox" data-on="' + i + '" aria-label="Drums play in this part"' + (p.play ? ' checked' : '') + '>' +
+        var from = lay[i].from, at = lay[i].to;
+        return '<li><input type="checkbox" data-on="' + i + '" aria-label="' + (piano ? 'Piano plays' : 'Drums play') + ' in this part"' + (on(p) ? ' checked' : '') + (lay[i].gap ? ' disabled' : '') + '>' +
           '<input type="text" data-name="' + i + '" maxlength="14" aria-label="Name of part ' + (i + 1) + '" value="' + esc(p.name) + '">' +
-          '<span class="muted small">' + clock(from) + ' to ' + clock(at) + '</span>' +
+          '<span class="muted small">' + clock(from) + ' to ' + clock(at) + (lay[i].gap ? ', no steady beat' : '') + '</span>' +
           '<button class="btn ghost small-btn" data-hear="' + from + '" data-until="' + at + '">Hear it</button></li>';
       }).join('');
-      V.$$('[data-on]', list).forEach(function (x) { x.addEventListener('change', function () { m.parts[+x.dataset.on].play = x.checked; }); });
+      V.$('.breaks', root).innerHTML = (m.breaks || []).map(function (b, i) {
+        return '<div class="break-row"><p><strong>The beat stops at ' + clock(b.from) + ' and starts again at ' + clock(b.to) + '.</strong> <span class="muted">The click rests in between. Check that the 1 is right after it starts again too.</span></p>' +
+          '<div class="row"><button class="btn small-btn" data-hear-break="' + i + '">Hear it start again</button><button class="btn small-btn" data-shift="' + i + '">Move that 1 along a beat</button><button class="btn ghost small-btn" data-no-break="' + i + '">There’s no stop here</button></div></div>';
+      }).join('');
+      V.$$('[data-hear-break]', root).forEach(function (x) { x.addEventListener('click', function () { endTaps(); play(m.breaks[+x.dataset.hearBreak].to - 4); }); });
+      V.$$('.breaks [data-shift]', root).forEach(function (x) { x.addEventListener('click', function () { m.breaks[+x.dataset.shift].to += 60 / m.bpm; changed(); }); });
+      V.$$('[data-no-break]', root).forEach(function (x) { x.addEventListener('click', function () { m.breaks.splice(+x.dataset.noBreak, 1); changed(); }); });
+      V.$$('[data-on]', list).forEach(function (x) { x.addEventListener('change', function () { m.parts[+x.dataset.on][piano ? 'piano' : 'play'] = x.checked; }); });
       V.$$('[data-name]', list).forEach(function (x) { x.addEventListener('input', function () { m.parts[+x.dataset.name].name = x.value.trim() || 'Part ' + (+x.dataset.name + 1); }); });
       V.$$('[data-hear]', list).forEach(function (x) { x.addEventListener('click', function () { endTaps(); play(+x.dataset.hear, +x.dataset.until); }); });
     }
@@ -314,28 +354,32 @@
     /* ----- tapping ----- */
     var NEED = 16;
     function endTaps() { taps = null; tapper.hidden = true; }
-    function tap(perf) {
+    function tap(perf, delay) {
       if (!taps || !src) return;
-      taps.push(songTime(perf - (V.store.settings.latencyMs || 0)));
+      taps.push(songTime(perf - (delay || 0)));
       if (taps.length < NEED) { tapMsg.textContent = (NEED - taps.length) + ' more to go. Keep it steady.'; return; }
       var got = V.beat.fromTaps(found, taps), first = taps[0];
       if (!got) { taps = []; tapMsg.textContent = 'Those taps were too uneven to use. Try again, starting on a 1.'; return; }
       m.bpm = got.bpm;
       // The first tap was on a 1, so that beat starts the bar.
-      m.offset = got.phase + Math.round((first - got.phase) * got.bpm / 60) * 60 / got.bpm;
+      var one = got.phase + Math.round((first - got.phase) * got.bpm / 60) * 60 / got.bpm, bar = 240 / got.bpm;
+      // Tapped after a break: that sets the count from there on, and leaves the start of the song alone.
+      var after = m.breaks.filter(function (b) { return first >= b.to - bar; }).pop();
+      if (after) after.to = one + Math.round((after.to - one) / bar) * bar;
+      else m.offset = one;
       endTaps();
       changed();
       ui.toast('Got it: ' + tempoText(m.bpm) + '. Listen to the click now.');
     }
     // Pads and the keyboard work for tapping too.
-    var offHit = V.input.onHit(function (h) { tap(h.t); });
+    var offHit = piano ? V.input.onKey(function (k) { if (k.down) tap(k.t, V.store.settings.pianoLatencyMs); }) : V.input.onHit(function (h) { tap(h.t, V.store.settings.latencyMs); });
     V.$('[data-tap-pad]', root).addEventListener('pointerdown', function (e) { e.preventDefault(); tap(e.timeStamp || performance.now()); });
     V.$('[data-tap]', root).addEventListener('click', function (e) {
       e.currentTarget.blur();       // so the space bar taps the beat and doesn't press this button again
       play(src ? songTime(performance.now()) : pos || m.offset);
       taps = [];
       tapper.hidden = false;
-      tapMsg.textContent = 'Listen first. Then tap 16 beats, starting on a 1. Use this button, the space bar or any drum.';
+      tapMsg.textContent = 'Listen first. Then tap 16 beats, starting on a 1. Use this button' + (piano ? ' or any key on the piano.' : ', the space bar or any drum.');
     });
 
     playBtn.addEventListener('click', function () { if (src) { endTaps(); stop(); } else play(pos >= buf.duration - 1 ? 0 : pos); });
@@ -347,8 +391,8 @@
     });
     V.$('[data-half]', root).addEventListener('click', function () { if (m.bpm / 2 >= 40) { m.bpm /= 2; changed(); } });
     V.$('[data-double]', root).addEventListener('click', function () { if (m.bpm * 2 <= 240) { m.bpm *= 2; changed(); } });
-    V.$$('[data-nudge]', root).forEach(function (b) { b.addEventListener('click', function () { m.offset += +b.dataset.nudge; changed(); }); });
-    V.$('[data-shift]', root).addEventListener('click', function () { m.offset += 60 / m.bpm; changed(); });
+    V.$$('[data-nudge]', root).forEach(function (b) { b.addEventListener('click', function () { m.offset += +b.dataset.nudge; m.breaks.forEach(function (x) { x.to += +b.dataset.nudge; }); changed(); }); });
+    V.$('[data-shift="-1"]', root).addEventListener('click', function () { m.offset += 60 / m.bpm; changed(); });
     bpmIn.addEventListener('change', function () {
       var v = +bpmIn.value;
       if (v >= 40 && v <= 240) { m.bpm = v; changed(); } else render();
@@ -358,12 +402,13 @@
     V.$('input[name=title]', root).addEventListener('input', function (e) { m.title = e.target.value.trim() || 'My song'; });
     V.$('[data-leave]', root).addEventListener('click', function () { if (had) App.go('song', { key: key }); else App.go('home'); });
     V.$('[data-save]', root).addEventListener('click', function () {
-      if (!m.parts.some(function (p) { return p.play; })) { ui.toast('Tick at least one part for the drums to play.'); return; }
+      if (!S.layout(m).some(function (p, i) { return !p.gap && on(m.parts[i]); })) { ui.toast('Tick at least one part for the ' + who + ' to play.'); return; }
       saved = true;
       S.save(m);
       App.go('song', { key: key });
     });
     ui.bindGo(root);
+    makeGrid();
     render();
     App.songDraft = m;       // for tests
 

@@ -81,7 +81,8 @@
 
   var STRICT = { relaxed: 1.4, normal: 1, strict: 0.75 };
 
-  function tally() { return { perfect: 0, good: 0, ok: 0, miss: 0, extra: 0, offSum: 0, offN: 0 }; }
+  // dropped: points lost by letting go of a long note early (piano only).
+  function tally() { return { perfect: 0, good: 0, ok: 0, miss: 0, extra: 0, dropped: 0, offSum: 0, offN: 0 }; }
 
   function Session(opts) {
     var s = V.store.settings;
@@ -96,7 +97,7 @@
     var chartOpts = {};
     if (this.mode === 'learn' && this.lesson.learn) chartOpts.form = this.lesson.learn;
     else if (this.section != null) chartOpts.section = this.section;
-    this.chart = V.buildChart(this.lesson, chartOpts);
+    this.chart = this.makeChart(chartOpts);
     this.sections = this.chart.sections;
     this.bpb = this.chart.beatsPerBar;
     this.loopBeats = this.chart.totalBeats;
@@ -131,7 +132,7 @@
     this.held = false;      // the player pressed Pause
     this.done = false;
 
-    this.latency = this.mode === 'calibrate' ? 0 : (s.latencyMs || 0);
+    this.latency = this.mode === 'calibrate' ? 0 : (s[this.latencySetting] || 0);
     var k = STRICT[s.strictness] || 1;
     this.win = this.mode === 'calibrate'
       ? { perfect: 40, good: 85, ok: 280 }
@@ -150,7 +151,14 @@
     }
   }
 
+  // The piano's session (pianoengine.js) is built on this one and replaces the methods that differ.
   Session.prototype = {
+    latencySetting: 'latencyMs',
+    makeChart: function (opts) { return V.buildChart(this.lesson, opts); },
+    score: function (counts) { return accuracy(counts, this.gentle); },
+    laneOrder: function () { return V.LANES; },
+    backing: function (beat, when, spb) { V.band.step(this.chart, beat, when, spb); },
+
     addLoop: function () {
       var k = this.loopsBuilt++;
       var off = k * this.loopBeats;
@@ -161,10 +169,17 @@
           loop: k, judged: null, offset: null, judgedAt: 0, scheduled: false
         });
       });
-      this.loopAgg[k] = { perfect: 0, good: 0, ok: 0, miss: 0, extra: 0 };
+      this.loopAgg[k] = tally();
     },
 
-    msPerBeat: function () { return 60000 / this.bpm; },
+    // pace: set by a recording whose own tempo wanders from the lesson's (see Track in songs.js).
+    msPerBeat: function () { return this.pace || 60000 / this.bpm; },
+    setPace: function (ms, now) {
+      if (Math.abs(ms - this.msPerBeat()) < 1e-6) return;
+      this.baseBeat = this.beatAt(now);
+      this.basePerf = now;
+      this.pace = ms;
+    },
     beatAt: function (perf) {
       if (!this.running || this.paused || this.held) return this.baseBeat;
       return this.baseBeat + (perf - this.basePerf) / this.msPerBeat();
@@ -289,7 +304,7 @@
         if (pending) continue;
         this.loopDone[k] = true;
         var a = this.loopAgg[k];
-        var acc = accuracy(a, this.gentle);
+        var acc = this.score(a);
         this.loopResults.push({ loop: k, acc: acc, bpm: this.bpm });
         var info = { loop: k, acc: acc, bpm: this.bpm, sped: false, atTarget: this.bpm >= this.lesson.bpm };
         if (this.autoSpeed && acc >= 0.9 && this.bpm < this.lesson.bpm) {
@@ -327,25 +342,31 @@
             if (clickOn) A.click(when, inBar === 0);
           }
           if (b >= 0 && musicMode && s.backing && (this.loops || b < this.loopBeats)) {
-            V.band.step(this.chart, this.songBeat(b), when, mspb / 1000);
+            this.backing(this.songBeat(b), when, mspb / 1000);
           }
         }
         this.schedBeat += 0.5;
       }
-      if (this.mode === 'listen') {
-        for (var i = 0; i < this.notes.length; i++) {
-          var n = this.notes[i];
-          if (n.scheduled || n.t >= horizon) continue;
-          n.scheduled = true;
-          // A little light and shade, so the demo sounds like a drummer and not a machine.
-          var onBeat = Math.abs(n.t - Math.round(n.t)) < 1e-6;
-          var vel = V.LANE[n.lane].cymbal ? (onBeat ? 100 : 74) : (n.lane === 'kick' ? 112 : 106);
-          A.drum(n.lane, A.perfToCtx(this.perfAtBeat(n.t)), vel, n.open);
-        }
+      this.playDemo(horizon);
+    },
+
+    // Listen: the app plays the part itself.
+    playDemo: function (horizon) {
+      if (this.mode !== 'listen') return;
+      var A = V.audio;
+      for (var i = 0; i < this.notes.length; i++) {
+        var n = this.notes[i];
+        if (n.scheduled || n.t >= horizon) continue;
+        n.scheduled = true;
+        // A little light and shade, so the demo sounds like a drummer and not a machine.
+        var onBeat = Math.abs(n.t - Math.round(n.t)) < 1e-6;
+        var vel = V.LANE[n.lane].cymbal ? (onBeat ? 100 : 74) : (n.lane === 'kick' ? 112 : 106);
+        A.drum(n.lane, A.perfToCtx(this.perfAtBeat(n.t)), vel, n.open);
       }
     },
 
     /* ---------- hits ---------- */
+    // Returns the note that was hit, if any.
     hit: function (h) {
       if (!this.running || this.done || this.held) return;
       if (this.mode === 'listen') return;
@@ -372,6 +393,7 @@
         this.combo++;
         this.maxCombo = Math.max(this.maxCombo, this.combo);
         this._emit('judge', { note: best, lane: h.lane, grade: grade, offset: bestD });
+        return best;
       } else {
         var loop = this.loops ? Math.floor(Math.max(0, beat) / this.loopBeats) : 0;
         if (this.loopAgg[loop]) this.loopAgg[loop].extra++;
@@ -418,11 +440,11 @@
     },
 
     result: function () {
-      var gentle = this.gentle;
-      var c = { perfect: 0, good: 0, ok: 0, miss: 0, extra: 0 };
+      var gentle = this.gentle, self = this;
+      var c = { perfect: 0, good: 0, ok: 0, miss: 0, extra: 0, dropped: 0 };
       this.loopAgg.forEach(function (a) { Object.keys(c).forEach(function (k) { c[k] += a[k]; }); });
       var total = c.perfect + c.good + c.ok + c.miss;
-      var acc = accuracy(c, gentle);
+      var acc = this.score(c);
       var stars = acc >= 0.92 ? 3 : acc >= 0.8 ? 2 : acc >= 0.6 ? 1 : 0;
       var capped = false;
       if (this.mode === 'perform' && this.bpm < this.lesson.bpm && stars > 2) { stars = 2; capped = true; }
@@ -433,12 +455,12 @@
       var mean = sorted.length ? sorted.reduce(function (s, x) { return s + x; }, 0) / sorted.length : 0;
 
       var laneAgg = this.laneAgg;
-      var lanes = V.LANES.filter(function (l) { return laneAgg[l]; }).map(function (l) {
-        return part(laneAgg[l], gentle, { lane: l });
+      var lanes = this.laneOrder().filter(function (l) { return laneAgg[l]; }).map(function (l) {
+        return part(laneAgg[l], self, { lane: l });
       });
       var secAgg = this.secAgg;
       var sections = this.sections.map(function (s, i) {
-        return part(secAgg[i], gentle, { index: s.index, name: s.name, key: s.key });
+        return part(secAgg[i], self, { index: s.index, name: s.name, key: s.key });
       });
 
       return {
@@ -451,9 +473,9 @@
     }
   };
 
-  function part(a, gentle, extra) {
+  function part(a, session, extra) {
     var out = {
-      acc: accuracy(a, gentle),
+      acc: session.score(a),
       total: a.perfect + a.good + a.ok + a.miss,
       counts: { perfect: a.perfect, good: a.good, ok: a.ok, miss: a.miss, extra: a.extra },
       meanOffset: a.offN ? a.offSum / a.offN : 0,
@@ -463,12 +485,15 @@
     return out;
   }
 
+  // gentle: true = extra hits are free. A number = that share of extra hits is free, and the rest cost points.
   function accuracy(c, gentle) {
     var total = c.perfect + c.good + c.ok + c.miss;
     if (!total) return 0;
-    var penalty = gentle ? 0 : 0.25 * c.extra;
-    return V.clamp((c.perfect + 0.75 * c.good + 0.4 * c.ok - penalty) / total, 0, 1);
+    var penalty = gentle === true ? 0 : 0.25 * Math.max(0, c.extra - total * (gentle || 0));
+    return V.clamp((c.perfect + 0.75 * c.good + 0.4 * c.ok - c.dropped - penalty) / total, 0, 1);
   }
 
   V.Session = Session;
+  V.tally = tally;
+  V.scorePart = part;
 })(window.V);

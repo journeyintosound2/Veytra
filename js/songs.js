@@ -42,6 +42,7 @@
       tip: 'If your arm gets tired, loosen your grip. The stick should bounce by itself.'
     }
   ];
+  LEVELS.forEach(function (l) { l.instrument = 'drums'; });
   var WORLD = { id: 'songs', title: 'Play along', color: '#F472B6', gentle: true };
 
   /* ---------- the recordings, in this browser's storage ---------- */
@@ -85,10 +86,10 @@
     return out;
   }
 
-  // Runs a job from beat.js in the background.
-  function inBackground(msg) {
+  // Runs a job from beat.js, or another worker script, in the background.
+  function inBackground(msg, script) {
     return new Promise(function (resolve, reject) {
-      var w = new Worker('js/beat.js');
+      var w = new Worker(script || 'js/beat.js');
       w.onmessage = function (e) { w.terminate(); if (e.data.error) reject(new Error(e.data.error)); else resolve(e.data.ok); };
       w.onerror = function (e) { w.terminate(); reject(new Error(e.message || 'worker')); };
       w.postMessage(msg, msg.channels.map(function (c) { return c.buffer; }));
@@ -96,32 +97,66 @@
   }
 
   /* ---------- songs as lessons ---------- */
-  // Splits the song into named parts of eight bars. A short bit left at the end joins the last part.
-  function defaultParts(meta) {
-    var bars = barCount(meta), n = Math.max(1, Math.floor(bars / PART_BARS));
-    if (bars - n * PART_BARS >= PART_BARS / 2) n++;
-    var out = [];
-    for (var i = 0; i < n; i++) out.push({ name: 'Part ' + (i + 1), play: true });
+  // Splits the song into parts of eight bars. A short bit left at the end of a stretch joins the
+  // part before it. Where the beat stops and picks up again off the old count (meta.breaks), that
+  // stretch becomes one part for listening only, squeezed or stretched to a whole number of bars.
+  // Returns [{from, to (seconds), bars, gap}].
+  function layout(meta) {
+    var bar = 240 / meta.bpm, out = [], start = meta.offset;
+    function fill(bars) {
+      var n = Math.max(1, Math.floor(bars / PART_BARS));
+      if (bars > PART_BARS && bars - n * PART_BARS >= PART_BARS / 2) n++;
+      for (var i = 0; i < n; i++) {
+        var size = i === n - 1 ? bars - i * PART_BARS : PART_BARS;
+        out.push({ from: start, to: start + size * bar, bars: size, gap: false });
+        start += size * bar;
+      }
+    }
+    (meta.breaks || []).forEach(function (b) {
+      var before = Math.round((b.from - start) / bar);
+      if (before > 0) fill(before);
+      out.push({ from: start, to: b.to, bars: Math.max(1, Math.round((b.to - start) / bar)), gap: true });
+      start = b.to;
+    });
+    fill(Math.max(1, Math.floor((meta.last - start + 0.05) / bar)));
     return out;
   }
-  function barCount(meta) { return Math.max(1, Math.floor((meta.last - meta.offset + 0.05) / (240 / meta.bpm))); }
-  function partBars(meta, i) {
-    return i === meta.parts.length - 1 ? Math.max(1, barCount(meta) - i * PART_BARS) : PART_BARS;
+  // found (optional): fresh results from beat.js. Quiet parts, such as a hushed start, begin switched off.
+  function defaultParts(meta, found) {
+    return layout(meta).map(function (p, i, all) {
+      var quiet = false;
+      if (found && !p.gap) {
+        var n = found.peaks.length, a = Math.floor(p.from / found.duration * n), b = Math.max(a + 1, Math.floor(p.to / found.duration * n));
+        var s = found.peaks.slice(a, b);
+        quiet = s.reduce(function (t, v) { return t + v; }, 0) / s.length < 0.4 * found.level;
+      }
+      return { name: p.gap ? 'Break' : quiet && i === 0 ? 'Intro' : quiet && i === all.length - 1 ? 'Ending' : 'Part ' + (i + 1), play: !p.gap && !quiet };
+    });
+  }
+  // Where each tempo change falls: [{beat (of the chart), time (seconds), spb (seconds per beat)}].
+  function tempoMap(meta) {
+    var out = [], beat = 0;
+    layout(meta).forEach(function (p) {
+      var spb = (p.to - p.from) / (p.bars * 4), last = out[out.length - 1];
+      if (!last || Math.abs(last.spb - spb) > 1e-6) out.push({ beat: beat, time: p.from, spb: spb });
+      beat += p.bars * 4;
+    });
+    return out;
   }
 
   function lessonFor(meta, level) {
     var hasCrash = !!level.patterns.crash;
     var patterns = { rest: { kick: '----' } };
     Object.keys(level.patterns).forEach(function (k) { patterns[k] = level.patterns[k]; });
-    var song = meta.parts.map(function (p, i) {
-      var bars = [];
-      for (var b = 0; b < partBars(meta, i); b++) bars.push(!p.play ? 'rest' : b === 0 && hasCrash ? 'crash' : 'main');
-      return { name: p.name, key: 'part' + i, bars: bars, rest: !p.play };
+    var song = layout(meta).map(function (at, i) {
+      var p = meta.parts[i] || { name: 'Part ' + (i + 1), play: true }, bars = [], play = p.play && !at.gap;
+      for (var b = 0; b < at.bars; b++) bars.push(!play ? 'rest' : b === 0 && hasCrash ? 'crash' : 'main');
+      return { name: p.name, key: 'part' + i, bars: bars, rest: !play };
     });
-    var first = Math.max(0, meta.parts.findIndex(function (p) { return p.play; }));
+    var first = Math.max(0, song.findIndex(function (p) { return !p.rest; }));
     return {
       id: 'song-' + meta.key + '-' + level.id, title: meta.title, levelId: level.id, levelName: level.name,
-      audio: { key: meta.key, offset: meta.offset, volume: meta.volume, loud: meta.loud, click: !!meta.click },
+      audio: { key: meta.key, map: tempoMap(meta), volume: meta.volume, loud: meta.loud, click: !!meta.click },
       world: WORLD, index: NaN, bpm: meta.bpm, startBpm: meta.bpm * RATES[0],
       patterns: patterns, names: { main: 'The beat', crash: 'First bar of a part' },
       song: song, practice: first,
@@ -141,16 +176,20 @@
       return Object.keys(all).map(function (k) { return all[k]; }).sort(function (a, b) { return (a.added || 0) - (b.added || 0); });
     },
     meta: function (key) { return V.store.songs[key] || null; },
-    level: function (id) { return LEVELS.find(function (l) { return l.id === id; }) || LEVELS[0]; },
+    // The ways to play a song on one instrument, easiest first. pianosongs.js adds the piano's.
+    levels: function (instrument) { return instrument === 'piano' ? this.PIANO_LEVELS : LEVELS; },
+    level: function (id) { return LEVELS.concat(this.PIANO_LEVELS).find(function (l) { return l.id === id; }) || LEVELS[0]; },
     lesson: function (key, levelId) {
-      var m = this.meta(key);
-      return m ? lessonFor(m, this.level(levelId)) : null;
+      var m = this.meta(key), level = this.level(levelId);
+      if (!m) return null;
+      return level.instrument === 'piano' ? this.pianoLesson(m, level) : lessonFor(m, level);
     },
     harder: function (lesson) {
-      var i = LEVELS.findIndex(function (l) { return l.id === lesson.levelId; });
-      return LEVELS[i + 1] ? this.lesson(lesson.audio.key, LEVELS[i + 1].id) : null;
+      var all = this.levels(lesson.instrument), i = all.findIndex(function (l) { return l.id === lesson.levelId; });
+      return all[i + 1] ? this.lesson(lesson.audio.key, all[i + 1].id) : null;
     },
-    defaultParts: defaultParts, partBars: partBars,
+    defaultParts: defaultParts, layout: layout, tempoMap: tempoMap,
+    PIANO_LEVELS: [],
 
     // The nearest speed we can play a recording at.
     rate: function (lesson, bpm) {
@@ -210,6 +249,13 @@
     analyse: function (key) {
       return this.load(key).then(function (l) {
         return inBackground({ job: 'analyse', channels: channelsOf(l.buf), sr: l.buf.sampleRate });
+      });
+    },
+
+    // units: the stretches of the song to name a chord for (see chords.js).
+    findChords: function (key, units) {
+      return this.load(key).then(function (l) {
+        return inBackground({ channels: channelsOf(l.buf), sr: l.buf.sampleRate, units: units }, 'js/chords.js');
       });
     },
 
@@ -297,25 +343,33 @@
     this.rate = S.rate(l, session.bpm);
     this.startBeat = startBeat;
     this.gain = S.gainFor(l.audio.loud, l.audio.volume);
-    this.playing = [];       // {src, until (beat), beat, time}: usually one, two around a loop point
+    this.playing = [];       // {src, until (beat), time and pos (where it starts), shift (beats of earlier loops)}: usually one, two around a loop point
     var self = this;
     session.on('hold', function () { self.stop(0.04); });
     session.on('end', function () { self.stop(0.5); });
   }
   Track.prototype = {
+    // The stretch of steady tempo a beat of the chart falls in.
+    mapAt: function (beat) {
+      var map = this.s.lesson.audio.map, b = this.startBeat + beat + 1e-6;
+      for (var i = map.length - 1; i > 0; i--) if (map[i].beat <= b) return map[i];
+      return map[0];
+    },
     // Position in the (possibly slowed) recording for a beat of the chart.
     posAt: function (beat) {
-      var l = this.s.lesson;
-      return (l.audio.offset + (this.startBeat + beat) * 60 / l.bpm) / this.rate;
+      var m = this.mapAt(beat);
+      return (m.time + (this.startBeat + beat - m.beat) * m.spb) / this.rate;
     },
     beatAtPos: function (pos) {
-      var l = this.s.lesson;
-      return (pos * this.rate - l.audio.offset) * l.bpm / 60 - this.startBeat;
+      var map = this.s.lesson.audio.map, t = pos * this.rate, i = map.length - 1;
+      while (i > 0 && map[i].time > t) i--;
+      return map[i].beat + (t - map[i].time) / map[i].spb - this.startBeat;
     },
     sync: function (now) {
       var s = this.s;
       if (!this.buf || !s.running || s.held || s.done) return;
-      var beat = s.beatAt(now), spb = s.msPerBeat() / 1000;
+      var beat = s.beatAt(now);
+      s.setPace(this.mapAt(beat).spb * 1000 / this.rate, now);
       this.playing = this.playing.filter(function (p) { return p.until > beat - 1; });
       this.follow();
       var last = this.playing[this.playing.length - 1];
@@ -326,15 +380,16 @@
       var until = s.loops ? (Math.floor(Math.max(0, from) / s.loopBeats + 1e-6) + 1) * s.loopBeats : s.loopBeats + 8;
       var inLoop = s.loops && from >= 0 ? from - Math.floor(from / s.loopBeats + 1e-6) * s.loopBeats : from;
       var when = V.audio.perfToCtx(s.perfAtBeat(from));
-      var src = S.play(this.buf, when, this.posAt(inLoop), this.gain, s.loops ? (until - from) * spb : null);
-      this.playing.push({ src: src, beat: from, until: until, time: when });
+      var src = S.play(this.buf, when, this.posAt(inLoop), this.gain, s.loops ? this.posAt(until - from + inLoop - 1e-6) - this.posAt(inLoop) : null);
+      this.playing.push({ src: src, until: until, time: when, pos: this.posAt(inLoop), shift: from - inLoop });
     },
     // The sound card and the computer keep slightly different time, and over a whole song that
     // would be enough to hear. The song is the boss: ease the notes toward it.
     follow: function () {
-      var s = this.s, p = this.playing[this.playing.length - 1];
+      var s = this.s, now = performance.now(), t = V.audio.perfToCtx(now), p = null;
+      this.playing.forEach(function (x) { if (x.time <= t) p = x; });
       if (!p) return;
-      var off = p.time - V.audio.perfToCtx(s.perfAtBeat(p.beat));   // seconds the song is behind the notes
+      var off = this.posAt(s.beatAt(now) - p.shift) - (p.pos + t - p.time);   // seconds the song is behind the notes
       if (Math.abs(off) > 0.12) { this.stop(0.02); return; }         // the sound stalled: start again in the right place
       if (Math.abs(off) > 0.001) s.basePerf += off * 1000 * 0.03;
     },

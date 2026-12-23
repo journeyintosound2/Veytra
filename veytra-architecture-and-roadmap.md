@@ -99,7 +99,19 @@ A recording the family owns, with a simple scored beat on top. The recorded drum
 - `Track` in `js/songs.js` keeps the notes in step with the recording by easing the note clock toward the audio clock.
 - Four beats per song: slow and steady, boom chick, add the hi-hat, rock beat. Songs are split into eight-bar parts, and each can be switched off or renamed.
 - Song stars are separate from course stars.
-- Limits: 4/4 only, and one steady tempo for the whole song. A song recorded without a click may drift.
-- Tested with generated songs and simulated drumming only. Not yet tested with a commercial recording or the real kit.
+- Breaks: some songs stop the beat for a quiet middle section and restart off the old count. `steadyStretches` in `js/beat.js` finds each steady stretch, and `barAfterRestart` finds the new beat one by matching a part heard earlier, such as the chorus. The gap becomes one listen-only part (`meta.breaks`, `layout` in `js/songs.js`). `tempoMap` squeezes it to a whole number of bars, and `Session.setPace` follows that.
+- Quiet opening and closing parts start switched off.
+- Limits: 4/4 only, and the same tempo on both sides of a break. A song recorded without a click may drift.
+- Tested with generated songs and one commercial recording, with simulated drumming only. Not yet played on the real kit.
 - `.gitignore` blocks audio files except the drum recordings in `sounds/kit`.
-- Service worker cache is `veytra-v11`.
+- Service worker cache is `veytra-v12`.
+
+## Piano (23 Dec 2026)
+
+- Each player has an `instrument` (`drums` if missing, so older players are unchanged). Courses are registered with `V.addCourse`. One MIDI connection serves both; each device is judged a kit or a piano from its name, or by what the person says in setup, and only the one for the current screen is heard.
+- `PianoSession` and `PianoRoll` extend the drum session and highway. A note's lane is its MIDI key number (middle C is 60). Notes of 1.5 beats or more must be held: the hold is 40% of the note's score, and 75% of the length counts as full.
+- Play-along needs notes, and a recording has none, so `chords.js` drafts major and minor chords per half bar in a worker, and the chord page is where a person corrects them. Stored on the song as `chords` (one per bar: `C`, `C|F` or `-`), `chordGrid`, `chordCheck`, `songKey` and `cents`. If the beat is moved, the chords no longer match the grid and are worked out again.
+- Four parts are made from the same chords: one note, chords, two hands, keep the pulse. Each chord has one fixed right-hand shape near middle C.
+- Songs and their chords stay in the browser. Never put them in this public folder.
+- Measured: 98% of half bars right on generated songs. Not measured on real recordings. Tested with simulated playing, not yet on a real piano.
+- Ideas: a second level, sevenths, songs in three, following a melody.

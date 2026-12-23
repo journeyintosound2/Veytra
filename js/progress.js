@@ -24,8 +24,9 @@
     var week = days.slice(7).reduce(function (t, d) { return t + d.mins; }, 0);
     var allSecs = hist.reduce(function (t, e) { return t + (e.secs || 0); }, 0);
     var activeDays = days.filter(function (d) { return d.goes; }).length;
-    var totalStars = V.store.totalStars(), maxStars = V.LESSONS.length * 3;
-    var played = V.LESSONS.filter(function (l) { var lp = V.store.lessonProgress(l.id); return lp && lp.plays; });
+    var lessons = V.COURSES[V.instrument()].lessons;
+    var totalStars = V.store.totalStars(null, V.instrument()), maxStars = lessons.length * 3;
+    var played = lessons.filter(function (l) { var lp = V.store.lessonProgress(l.id); return lp && lp.plays; });
 
     root.innerHTML = ui.header() +
       '<main class="wrap progress-page">' +
@@ -34,7 +35,7 @@
       '<dl class="stat-row">' +
       '<div><dt>This week</dt><dd>' + week + '<span> min</span></dd></div>' +
       '<div><dt>All practice</dt><dd>' + (allSecs >= 3600 ? (Math.round(allSecs / 360) / 10) + '<span> hours</span>' : Math.round(allSecs / 60) + '<span> min</span>') + '</dd></div>' +
-      '<div><dt>Stars</dt><dd>' + totalStars + '<span> of ' + maxStars + '</span></dd></div>' +
+      '<div><dt>' + (V.instrument() === 'piano' ? 'Piano' : 'Drum') + ' stars</dt><dd>' + totalStars + '<span> of ' + maxStars + '</span></dd></div>' +
       '<div><dt>Days practised</dt><dd>' + activeDays + '<span> of the last 14</span></dd></div>' +
       '</dl>' +
       '<section class="panel"><h2>The last two weeks</h2>' +

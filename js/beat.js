@@ -180,14 +180,16 @@
   }
 
   // Seconds from the start of the recording to the first beat. near (optional) is a time to stay close to.
-  function beatPhase(on, bpm, near) {
+  // stretch (optional) limits it to one steady stretch of the song.
+  function beatPhase(on, bpm, near, stretch) {
     var period = 60 / bpm, best = null;
     var from = 0, to = period;
     if (near != null) { from = near - period * 0.22; to = near + period * 0.22; }
-    var beats = Math.floor(on.env.length / on.fps / period);
+    var k0 = stretch ? Math.ceil(stretch.from / period) : 0;
+    var beats = Math.floor((stretch ? stretch.to : on.env.length / on.fps) / period);
     for (var p = from; p < to; p += 0.002) {
       var s = 0;
-      for (var k = 0; k < beats; k++) {
+      for (var k = k0; k < beats; k++) {
         var x = (p + k * period + on.lag) * on.fps;
         s += at(on.env, x) + 0.5 * (at(on.env, x - 1) + at(on.env, x + 1));
       }
@@ -198,8 +200,10 @@
 
   // Which beat of the four is "one"? Drums and chords give it away: the kick and new chords
   // tend to land on one, and the snare on two and four.
-  function barPhase(on, bpm, phase) {
-    var period = 60 / bpm, dur = on.env.length / on.fps;
+  // from and to (seconds) limit it to one stretch of the song.
+  function barPhase(on, bpm, phase, from, to) {
+    var period = 60 / bpm, dur = Math.min(to || Infinity, on.env.length / on.fps);
+    while (phase < (from || 0)) phase += period;
     var n = Math.floor((dur - phase) / period) - 1, L = [], S = [], H = [], prevTone = null;
     for (var k = 0; k < n; k++) {
       var c = Math.round((phase + k * period + on.lag) * on.fps), lo = 0, hi = 0;
@@ -229,6 +233,88 @@
     return { first: order[0], sure: (scores[order[0]] - scores[order[1]]) / n };
   }
 
+  /* ---------- songs that pause and pick up again ---------- */
+  // Plenty of songs have a quiet middle where the pulse floats, and when the drums come back they
+  // are no longer on the old count. This finds each stretch where the beat holds steady, by sliding
+  // a 16-beat window along the song and seeing where the beats fall inside it.
+  function steadyStretches(on, bpm) {
+    var period = 60 / bpm, dur = on.env.length / on.fps, found = [];
+    function gap(a, b) { var d = (((a - b) % period) + period) % period; return d > period / 2 ? d - period : d; }
+    for (var w = 0; (w + 16) * period < dur; w += 4) {
+      var start = w * period, scores = [], best = 0;
+      for (var p = 0; p < period; p += 0.006) {
+        var s = 0;
+        for (var k = 0; k < 16; k++) s += at(on.env, (start + p + k * period + on.lag) * on.fps);
+        scores.push(s);
+        if (s > scores[best]) best = scores.length - 1;
+      }
+      var rival = 0;
+      scores.forEach(function (v, i) { if (Math.abs(gap(i * 0.006, best * 0.006)) > 0.05) rival = Math.max(rival, v); });
+      if (scores[best] < 1.5 * rival) continue;           // no clear beat here
+      var phase = best * 0.006, last = found[found.length - 1];
+      if (last && Math.abs(gap(phase, last.phase)) < 0.03) { last.to = start + 16 * period; last.n++; }
+      else found.push({ phase: phase, from: start, to: start + 16 * period, n: 1 });
+    }
+    found = found.filter(function (f) { return f.n >= 4; });
+    return found.filter(function (f, i) {
+      if (!i || Math.abs(gap(f.phase, found[i - 1].phase)) >= 0.03) return true;
+      found[i] = found[i - 1];                            // same count as before: not a restart
+      return false;
+    });
+  }
+
+  // How alike two moments sound, over n half-beats. 1 is identical.
+  function alike(on, a, b, half, n) {
+    var K = on.keep, sum = 0;
+    for (var i = 0; i < n; i++) {
+      var x = Math.round((a + (i + 0.4) * half) * on.fps) * K, y = Math.round((b + (i + 0.4) * half) * on.fps) * K;
+      if (x < 0 || y < 0 || x + K > on.tone.length || y + K > on.tone.length) return 0;
+      var mx = 0, my = 0, xy = 0, xx = 0, yy = 0, q;
+      for (q = 0; q < K; q++) { mx += on.tone[x + q]; my += on.tone[y + q]; }
+      mx /= K; my /= K;
+      for (q = 0; q < K; q++) { var u = on.tone[x + q] - mx, v = on.tone[y + q] - my; xy += u * v; xx += u * u; yy += v * v; }
+      sum += xx && yy ? xy / Math.sqrt(xx * yy) : 0;
+    }
+    return sum / n;
+  }
+
+  // Beat one after a restart. The best clue is a part heard earlier, usually the chorus: if it
+  // matches, its bars are already known. Otherwise fall back on the kick, snare and chords.
+  function barAfterRestart(on, bpm, phase, stretch, offset, before) {
+    var period = 60 / bpm, bar = 4 * period, first = Math.ceil((stretch.from + 4 * period - phase) / period);
+    var votes = [0, 0, 0, 0], n = 0;
+    for (var k = first; phase + (k + 32) * period < stretch.to; k += 16) {
+      var best = [0, 0, 0, 0];
+      for (var j = 0; j < 4; j++) for (var t = offset; t + 32 * period < before; t += bar) {
+        best[j] = Math.max(best[j], alike(on, t, phase + (k + j) * period, period / 2, 48));
+      }
+      for (j = 0; j < 4; j++) votes[(((k + j) % 4) + 4) % 4] += best[j];
+      n++;
+    }
+    var order = [0, 1, 2, 3].sort(function (a, b) { return votes[b] - votes[a]; });
+    if (n && (votes[order[0]] - votes[order[1]]) / n > 0.03) return { first: order[0], sure: true };
+    var b = barPhase(on, bpm, phase, stretch.from, stretch.to);
+    // barPhase counts from the first beat inside the stretch; turn that back into a count from zero.
+    var skipped = Math.max(0, Math.ceil((stretch.from - phase) / period));
+    return { first: (b.first + skipped) % 4, sure: b.sure > 0.1 };
+  }
+
+  // Of the bar lines near a moment, the one where the loudness changes most. way: 1 louder, -1 quieter.
+  function bigChange(mono, start, bar, near, way) {
+    function level(t) {
+      var a = Math.max(0, Math.round(t * mono.sr)), b = Math.min(mono.data.length, Math.round((t + bar) * mono.sr)), s = 0;
+      for (var i = a; i < b; i += 2) s += mono.data[i] * mono.data[i];
+      return Math.sqrt(2 * s / Math.max(1, b - a));
+    }
+    var best = null, mid = Math.round((near - start) / bar);
+    for (var k = Math.max(0, mid - 4); k <= mid + 4; k++) {
+      var t = start + k * bar, jump = way * (level(t) - level(t - bar));
+      if (way < 0 && k % 8 === 0) jump *= 1.5;            // parts of a song are mostly eight bars long
+      if (!best || jump > best.jump) best = { t: t, jump: jump };
+    }
+    return best.t;
+  }
+
   // Loudness in 400 slices, for the picture of the song and for finding where it starts and stops.
   function outline(mono) {
     var N = 400, x = mono.data, out = [], size = x.length / N, max = 0;
@@ -239,7 +325,8 @@
       max = Math.max(max, out[i]);
     }
     var sorted = out.slice().sort(function (a, b) { return a - b; });
-    return { peaks: out.map(function (v) { return max ? v / max : 0; }), loud: sorted[Math.floor(N * 0.8)] };
+    var loud = sorted[Math.floor(N * 0.8)];
+    return { peaks: out.map(function (v) { return max ? v / max : 0; }), loud: loud, level: max ? loud / max : 1 };
   }
   function soundEdges(mono, loud) {
     var x = mono.data, w = Math.round(mono.sr * 0.05), quiet = loud * 0.02, first = 0, last = x.length;
@@ -253,13 +340,25 @@
     var mono = shrink(channels, sr), on = onsets(mono);
     var pic = outline(mono), edges = soundEdges(mono, pic.loud);
     var tempo = pickTempo(on);
-    var phase = beatPhase(on, tempo.bpm, null);
-    var bar = barPhase(on, tempo.bpm, phase);
+    var beat = 60 / tempo.bpm, runs = steadyStretches(on, tempo.bpm), one = runs.length < 2;
+    if (!one) runs.forEach(function (r) { r.phase = beatPhase(on, tempo.bpm, r.phase, r); });
+    var phase = one ? beatPhase(on, tempo.bpm, null) : runs[0].phase;
+    var bar = one ? barPhase(on, tempo.bpm, phase) : barPhase(on, tempo.bpm, phase, 0, runs[0].to);
+    var offset = phase + bar.first * beat, sure = bar.sure > 0.1, breaks = [];
+    for (var i = 1, start = offset; i < runs.length; i++) {
+      var b = barAfterRestart(on, tempo.bpm, runs[i].phase, runs[i], offset, runs[0].to);
+      var from = bigChange(mono, start, 4 * beat, runs[i - 1].to, -1);
+      var to = bigChange(mono, runs[i].phase + b.first * beat, 4 * beat, runs[i].from + 8 * beat, 1);
+      if (to - from < 2 * beat) continue;
+      breaks.push({ from: from, to: to });
+      sure = sure && b.sure;
+      start = to;
+    }
     return {
-      bpm: tempo.bpm, offset: phase + bar.first * 60 / tempo.bpm,
+      bpm: tempo.bpm, offset: offset, breaks: breaks,
       // An even spread of notes would score about 0.05.
-      sure: tempo.score > 0.11 && bar.sure > 0.15, score: tempo.score, barSure: bar.sure,
-      first: edges.first, last: edges.last, loud: pic.loud, peaks: pic.peaks,
+      sure: tempo.score > 0.11 && sure, score: tempo.score, barSure: bar.sure,
+      duration: channels[0].length / sr, first: edges.first, last: edges.last, loud: pic.loud, level: pic.level, peaks: pic.peaks,
       env: on.env, fps: on.fps, lag: on.lag
     };
   }
@@ -325,7 +424,8 @@
     return out;
   }
 
-  var api = { analyse: analyse, fromTaps: fromTaps, stretch: stretch };
+  var api = { analyse: analyse, fromTaps: fromTaps, stretch: stretch, tools: { makeFft: makeFft, shrink: shrink } };
+  root.beatTools = api.tools;          // chords.js borrows these
   if (root.V) { root.V.beat = api; return; }
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.onmessage = function (e) {

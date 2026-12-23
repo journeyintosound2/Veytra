@@ -611,7 +611,7 @@ h2 { font-size: 21px; }
 .avatar { font-weight: 900; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45); }
 
 /* players: the whole page is the board */
-body[data-screen="profiles"] { background: linear-gradient(160deg, #0a1b45 0%, #102a79 55%, #173fae 100%) fixed; }
+body[data-screen="profiles"], body[data-screen="instrument"] { background: linear-gradient(160deg, #0a1b45 0%, #102a79 55%, #173fae 100%) fixed; }
 .profiles .lede { color: var(--muted); }
 .brand-big { font-weight: 900; letter-spacing: -0.035em; }
 .player-name { font-weight: 850; letter-spacing: -0.02em; }
@@ -845,6 +845,7 @@ input[type=range] { accent-color: var(--brand-2) !important; }
 .fixes > div:not(.tapper) { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
 .tapper { display: grid; gap: 10px; padding: 16px; border-radius: 16px; background: var(--brand-soft); }
 .tapper .btn { min-height: 96px; font-size: 24px; touch-action: none; }
+.break-row { display: grid; gap: 10px; padding: 14px 16px; border-radius: 16px; background: var(--brand-soft); }
 .bpm-type { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; font-weight: 700; }
 .bpm-type input { width: 110px; padding: 8px 12px; }
 .part-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -852,6 +853,68 @@ input[type=range] { accent-color: var(--brand-2) !important; }
 .part-list input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--brand-2); }
 .part-list input[type=text] { padding: 8px 12px; font-weight: 700; min-width: 0; width: 100%; }
 .song-save { justify-content: flex-end; }
+
+/* ---------- Piano ---------- */
+.switch { display: inline-flex; gap: 4px; padding: 5px; margin-top: 14px; border-radius: 999px; background: var(--riser-2); border: 1px solid var(--hair); }
+.switch button { border: 0; border-radius: 999px; padding: 9px 24px; background: transparent; font-weight: 800; color: var(--muted); }
+.switch button[aria-pressed="true"] { background: #fff; color: #0b1d52; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14); }
+.pick-instrument { display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); max-width: 720px; margin: 30px auto 0; }
+.pick-instrument button { display: grid; gap: 14px; justify-items: center; align-content: space-between; padding: 24px; border: 0; border-radius: 26px; background: #fff; color: #0b1d52; box-shadow: 0 18px 40px rgba(4, 12, 40, 0.35); transition: transform 0.08s ease; }
+.pick-instrument button:hover { transform: translateY(-3px); }
+.pick-instrument strong { font-size: 24px; letter-spacing: -0.03em; }
+.pick-pic { display: grid; place-items: center; width: 100%; min-height: 170px; }
+.pick-pic svg { width: 100%; max-width: 240px; }
+.piano-svg { display: block; width: 100%; height: auto; }
+.piano-svg rect { fill: #fff; stroke: #94a3b8; stroke-width: 1; }
+.piano-svg .bk rect { fill: #0f1b3d; stroke: #0f1b3d; }
+.piano-svg .in rect { fill: var(--c); }
+.piano-svg .bk.in rect { fill: color-mix(in srgb, var(--c) 78%, #0b1d52); }
+.piano-svg .lit rect { fill: #f59e0b; }
+.piano-svg text { font-weight: 800; font-size: 13px; text-anchor: middle; fill: #475569; pointer-events: none; }
+.piano-svg .in text { fill: #0b1d52; }
+.piano-svg circle { fill: #0b1d52; }
+.piano-svg text.finger { fill: #fff; font-size: 13px; }
+.piano-fig { justify-items: stretch; gap: 10px; }
+.whole { position: relative; padding-bottom: 12px; }
+.whole i { position: absolute; bottom: 0; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: #f59e0b; }
+.hand-key { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; font-weight: 800; font-size: 14px; }
+.hand-key span:not(.muted) { display: inline-flex; align-items: center; gap: 7px; }
+.hand-key i { width: 12px; height: 12px; border-radius: 4px; background: var(--c); }
+.hands p { margin-top: 8px; max-width: 46ch; }
+.pb { display: grid; grid-template-columns: 1.6rem 1fr; gap: 5px 8px; align-items: center; }
+.pb-hand { font-weight: 900; color: #0b1d52; background: var(--c); border-radius: 7px; text-align: center; }
+.pb-row { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 4px; min-height: 38px; border-radius: 9px; background: repeating-linear-gradient(90deg, #e2e8f0 0 calc(25% - 3px), transparent calc(25% - 3px) 25%); }
+.pb-note { grid-row: 1; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; border-radius: 9px; background: var(--c); color: #0b1d52; font-weight: 900; box-shadow: inset 0 -3px 0 rgba(11, 29, 82, 0.18); }
+.pb-note small { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #0b1d52; color: #fff; font-size: 11px; }
+.pb-row.count { min-height: 0; background: none; grid-template-columns: repeat(4, 1fr); color: var(--muted); font-size: 13px; text-align: center; }
+@media (min-width: 1000px) { .pattern-grid:has(.piano-bar) { grid-template-columns: 1fr 1fr; } }
+.chord-cards { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
+.chord-cards button { width: 100%; display: grid; gap: 8px; padding: 12px 14px; text-align: left; border: 1px solid var(--hair); border-radius: 18px; background: var(--stage); color: var(--head); }
+.chord-cards button:hover { border-color: var(--line); box-shadow: var(--shadow-md); }
+.piano-help summary, .chord-edit summary { cursor: pointer; font-weight: 800; color: var(--brand); }
+.piano-help ul { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 8px; }
+.piano-help a { color: var(--brand); font-weight: 700; }
+.chord-page h1 { margin-bottom: 6px; }
+.chord-page .panel { margin-top: 14px; }
+.chord-top, .chord-facts, .chord-edit { display: grid; gap: 12px; }
+.chord-part-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 12px; }
+.chord-part-head .check { margin-left: auto; min-height: 0; font-size: 14px; }
+.chord-part.off .chord-grid { opacity: 0.4; }
+.chord-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+@media (min-width: 900px) { .chord-grid { grid-template-columns: repeat(8, 1fr); } }
+.chord-bar { scroll-margin: 100px 0 320px; min-height: 56px; display: flex; align-items: center; justify-content: space-evenly; gap: 4px; border: 2px solid var(--hair); border-radius: 14px; background: var(--stage); color: #0b1d52; font-weight: 900; font-size: 19px; }
+.chord-bar span { font-size: 16px; }
+.chord-bar span + span { border-left: 2px solid var(--line); padding-left: 7px; }
+.chord-bar.unsure { border: 2px dashed #d97706; }
+.chord-bar.on { border-color: var(--brand-2); background: var(--brand-soft); }
+.chord-bar.now { background: #fcd34d; border-color: #f59e0b; }
+.chord-page .chord-edit { position: sticky; bottom: 12px; z-index: 3; box-shadow: 0 20px 50px rgba(15, 23, 42, 0.28); }
+.chord-edit-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.chord-keys { display: flex; flex-wrap: wrap; gap: 8px; }
+details .chord-keys { margin-top: 8px; }
+.chord-key { min-width: 54px; min-height: 44px; border: 1.5px solid var(--line); border-radius: 12px; background: #fff; color: #0b1d52; font-weight: 850; }
+.chord-key[aria-pressed="true"] { background: var(--brand-2); border-color: var(--brand-2); color: #fff; }
+.chord-foot { margin-top: 14px; }
 
 @media (max-width: 560px) {
   .wrap { padding: 4px 16px 56px; }

@@ -774,26 +774,41 @@
     }
   ];
 
-  // Flat list with world info, used for unlocking and "next lesson".
-  V.LESSONS = [];
-  V.WORLDS.forEach(function (w) {
-    w.lessons.forEach(function (l) {
-      l.world = w;
-      l.index = V.LESSONS.length;
-      V.LESSONS.push(l);
+  // One course per instrument. Each has a flat list with world info, used for unlocking and "next lesson".
+  V.COURSES = {};
+  V.addCourse = function (instrument, worlds) {
+    var lessons = [];
+    worlds.forEach(function (w) {
+      w.lessons.forEach(function (l) {
+        l.instrument = instrument;
+        l.world = w;
+        l.index = lessons.length;
+        lessons.push(l);
+      });
     });
-  });
-  V.lessonById = function (id) { return V.LESSONS.find(function (l) { return l.id === id; }) || null; };
+    V.COURSES[instrument] = { worlds: worlds, lessons: lessons };
+  };
+  V.addCourse('drums', V.WORLDS);
+  V.LESSONS = V.COURSES.drums.lessons;
+  function courseOf(lesson) { return V.COURSES[lesson.instrument] || V.COURSES.drums; }
+
+  V.lessonById = function (id) {
+    var found = null;
+    Object.keys(V.COURSES).forEach(function (k) {
+      found = found || V.COURSES[k].lessons.find(function (l) { return l.id === id; }) || null;
+    });
+    return found;
+  };
   V.isUnlocked = function (lesson) {
     if (V.store.settings.unlockAll || lesson.index === 0) return true;
-    var prev = V.LESSONS[lesson.index - 1];
+    var prev = courseOf(lesson).lessons[lesson.index - 1];
     var p = V.store.lessonProgress(prev.id);
     if (p && p.stars > 0) return true;
     // A lesson someone has already played stays open, even if new lessons are added before it.
     var own = V.store.lessonProgress(lesson.id);
     return !!(own && own.plays > 0);
   };
-  V.nextLesson = function (lesson) { return V.LESSONS[lesson.index + 1] || null; };
+  V.nextLesson = function (lesson) { return courseOf(lesson).lessons[lesson.index + 1] || null; };
 
   // Every bar of a lesson in playing order, whether it is a short exercise or a song.
   V.lessonBars = function (lesson) {

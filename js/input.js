@@ -3,6 +3,10 @@
  * Input layer: turns USB-MIDI drum kits, on-screen pads and computer keys
  * into one stream of "hits": {lane, vel, t (performance.now ms), source, note}.
  *
+ * On the piano it makes a stream of keys going down and up instead:
+ * {down, note, vel, t, source}. input.mode says which instrument is being listened to, and
+ * a kit and a piano can be plugged in together without setting each other off.
+ *
  * A future native iPad wrapper only needs to call
  *   window.veytraMidi(statusByte, data1, data2, performanceNowMs)
  * for every incoming MIDI message, and the rest of the app works unchanged.
@@ -30,17 +34,33 @@
   var raw = V.emitter();
   var status = V.emitter();
   var pedal = V.emitter();
+  var keys = V.emitter();
+
+  // Guess what is plugged in from its name. The piano setup records any it had to learn.
+  function kindOf(name) {
+    var known = V.store.settings.midiKinds;
+    if (!name) return null;
+    if (known && known[name]) return known[name];
+    if (/drum|alesis|turbo|nitro|\bdtx|\btd-?\d/i.test(name)) return 'drums';
+    if (/piano|portable|dgx|ypg|clavinova|yamaha|keyboard/i.test(name)) return 'piano';
+    return null;                // could be either
+  }
 
   var input = V.input = {
     onHit: hits.on,
     onRaw: raw.on,
     onStatus: status.on,
     onPedal: pedal.on,
+    onKey: keys.on,
+    mode: 'drums',          // the instrument being listened to; set as each screen opens
+    held: {},               // piano keys that are down now: {note: true}
+    lastDevice: null,       // the name of the device the last piano key came from
     pedalPos: null,         // last hi-hat pedal position (0-127), or null if the kit has never sent one
     defaultMap: GM_MAP,
     midiSupported: typeof navigator.requestMIDIAccess === 'function',
     state: 'idle',          // idle | connecting | ready | denied | unsupported
-    devices: [],
+    devices: [],            // what could be a drum kit
+    pianos: [],             // what could be a piano
     access: null,
     lastSource: null,
 
@@ -71,6 +91,29 @@
       V.store.saveSettings();
     },
     hasKit: function () { return this.state === 'ready' && this.devices.length > 0; },
+    hasPiano: function () { return this.state === 'ready' && this.pianos.length > 0; },
+    setMode: function (m) { this.liftAll(); this.mode = m; },
+    learnPiano: function (name) {
+      var s = V.store.settings;
+      if (!name || kindOf(name)) return;
+      s.midiKinds = Object.assign({}, s.midiKinds);
+      s.midiKinds[name] = 'piano';
+      V.store.saveSettings();
+      if (this.access) this.refresh();
+    },
+
+    // One piano key. A key that is already down is ignored: with two voices layered, some
+    // keyboards send every key twice.
+    emitKey: function (down, note, vel, t, source) {
+      if (!!this.held[note] === down) return;
+      if (down) this.held[note] = true; else delete this.held[note];
+      this.lastSource = source;
+      keys.emit({ down: down, note: note, vel: vel, t: t, source: source });
+    },
+    liftAll: function () {
+      var self = this, now = performance.now();
+      Object.keys(this.held).forEach(function (n) { self.emitKey(false, +n, 0, now, 'lift'); });
+    },
 
     // Is this hi-hat hit an open one? Only the note number decides for now. The pedal
     // position is recorded and shown on the Your kit page, but not used until we have
@@ -84,9 +127,18 @@
       hits.emit({ lane: lane, vel: vel, t: t, source: source, note: note, open: this.isOpenHat(lane, note) });
     },
 
-    handleMidi: function (bytes, ts) {
+    // name: the device it came from. Left out by the native bridge, which only ever has one.
+    handleMidi: function (bytes, ts, name) {
       if (!bytes || bytes.length < 3) return;
-      var cmd = bytes[0] & 0xf0;
+      var cmd = bytes[0] & 0xf0, kind = kindOf(name);
+      if (this.mode === 'piano') {
+        if (kind === 'drums' || (name && this.pianos.indexOf(name) < 0) || (cmd !== 0x90 && cmd !== 0x80)) return;
+        var at = performance.now();
+        this.lastDevice = name || null;
+        this.emitKey(cmd === 0x90 && bytes[2] > 0, bytes[1] + (V.store.settings.pianoShift || 0), bytes[2], ts && Math.abs(at - ts) < 1000 ? ts : at, 'midi');
+        return;
+      }
+      if (kind === 'piano') return;
       if (cmd === 0xb0 && bytes[1] === PEDAL_CC) { this.pedalPos = bytes[2]; pedal.emit(bytes[2]); return; }
       if (cmd !== 0x90 || bytes[2] === 0) return; // only note-on with velocity
       var now = performance.now();
@@ -122,10 +174,15 @@
       var self = this;
       var devs = [];
       this.access.inputs.forEach(function (inp) {
-        inp.onmidimessage = function (e) { self.handleMidi(e.data, e.timeStamp); };
-        if (inp.state !== 'disconnected') devs.push(inp.name || 'MIDI device');
+        var name = inp.name || 'MIDI device';
+        inp.onmidimessage = function (e) { self.handleMidi(e.data, e.timeStamp, name); };
+        if (inp.state !== 'disconnected') devs.push(name);
       });
-      this.devices = devs;
+      this.devices = devs.filter(function (n) { return kindOf(n) !== 'piano'; });
+      // An unnamed device only counts as a piano when there isn't a clearer one.
+      var sure = devs.filter(function (n) { return kindOf(n) === 'piano'; });
+      this.pianos = sure.length ? sure : devs.filter(function (n) { return kindOf(n) !== 'drums'; });
+      if (!this.pianos.length) this.liftAll();
       this.setState('ready');
     },
 
@@ -142,7 +199,12 @@
       } catch (e) { /* permissions API missing */ }
     },
 
-    statusLabel: function () {
+    statusLabel: function (instrument) {
+      if (instrument === 'piano') {
+        if (this.state === 'ready') return this.pianos.length ? this.pianos[0] : 'No piano found';
+        if (this.state === 'unsupported') return 'On-screen keys';
+        if (this.state === 'idle') return 'Connect piano';
+      }
       switch (this.state) {
         case 'ready': return this.devices.length ? this.devices[0] : 'No kit found';
         case 'connecting': return 'Connecting';
@@ -156,11 +218,25 @@
   // Native bridge for a future iOS/Android wrapper.
   window.veytraMidi = function (s, d1, d2, ts) { input.handleMidi([s, d1, d2], ts); };
 
+  // On the piano, the middle row plays C to C from middle C, the row above has the black keys,
+  // and the bottom row is the octave below. Positions, not letters, so any keyboard layout works.
+  var PIANO_KEYS = {
+    KeyA: 60, KeyW: 61, KeyS: 62, KeyE: 63, KeyD: 64, KeyF: 65, KeyT: 66, KeyG: 67, KeyY: 68, KeyH: 69, KeyU: 70, KeyJ: 71, KeyK: 72,
+    KeyZ: 48, KeyX: 50, KeyC: 52, KeyV: 53, KeyB: 55, KeyN: 57, KeyM: 59
+  };
+  function pianoKey(e, down) {
+    var note = PIANO_KEYS[e.code];
+    if (note != null) input.emitKey(down, note, 84, e.timeStamp || performance.now(), 'keys');
+  }
+  window.addEventListener('keyup', function (e) { if (input.mode === 'piano') pianoKey(e, false); });
+  window.addEventListener('blur', function () { if (input.lastSource === 'keys') input.liftAll(); });
+
   // Computer keyboard: A S D F G H J for the lanes, Space for kick.
   window.addEventListener('keydown', function (e) {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     var tag = (e.target && e.target.tagName) || '';
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (input.mode === 'piano') { pianoKey(e, true); return; }
     var lane = V.KEY_TO_LANE[(e.key || '').toLowerCase()];
     if (!lane) return;
     var screen = document.body.dataset.screen;
