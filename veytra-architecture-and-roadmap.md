@@ -40,3 +40,16 @@ Stage 1 changes:
 - Hi-hat pedal position (controller 4) is read and shown on Your kit but not yet used, because the Turbo's behaviour is unconfirmed.
 
 Not yet verified on real hardware: timing feel, loudness balance by ear, frame rate on the old MacBook.
+
+## Upgrade, stage 2 (23 Dec 2026)
+
+Practice tools and every screen brought up to the stage 1 look.
+
+- **Pause** (`js/play.js`, `Session.hold()` / `release()` in `js/engine.js`): the Pause button or Esc stops the song clock. Carry on counts 3, 2, 1 before the notes move again. From the pause panel a player can start again, loop one part (which switches to practice), or change speed. In practice the speed changes straight away; in a scored run a new speed starts the song again. Switching tabs pauses rather than ending the go.
+- **Practice history** (`js/storage.js`, key `veytra.history`): every go adds `{t, lesson, mode, section, bpm, acc, stars, secs}`, capped at 600 entries per player. `js/progress.js` shows minutes per day, lessons and recent goes; results show the last eight scored goes for that lesson.
+- **Backup and restore** (`V.store.exportData`, `describeBackup`, `importData`): one JSON file holding players, stars, history and settings (including the kit map and timing correction). Restore shows who is in the file and asks before replacing anything. This is how progress moves to another computer.
+- **Setup steps** (`js/setup.js`): connect, check the pads, check the timing. Offered on the home screen until done or dismissed (`settings.setupDone`).
+- **Screens**: home has an "up next" card and the week's practice; the lesson page leads with the four ways to play; the kit page is now "Kit and settings" with three tabs.
+- Service worker cache is `veytra-v7`.
+
+Checked with simulated drumming in Chrome (22 browser checks, 27 engine checks). Not yet confirmed on the real kit or the old MacBook.

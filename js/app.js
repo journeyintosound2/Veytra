@@ -63,7 +63,24 @@
   App.toast = toast;
 
   // Shared with the screens that live in their own files.
-  V.ui = { header: header, stars: stars, bindGo: bindGo, toast: toast };
+  V.ui = {
+    header: header, stars: stars, bindGo: bindGo, toast: toast,
+    kitSvg: function () { return kitSvg(); },
+    connectionHtml: function () { return connectionHtml(); },
+    applyCalibration: function (cal) { return applyCalibration(cal); }
+  };
+
+  // Turns a finished "Check my timing" run into a saved correction and a sentence about it.
+  function applyCalibration(cal) {
+    if (!cal) return '';
+    if (cal.hitsTimed < 8) return 'Not enough hits to measure. Try again and hit the snare with every click.';
+    var ms = V.clamp(Math.round(cal.medianOffset), -80, 150);
+    V.store.settings.latencyMs = ms;
+    V.store.saveSettings();
+    return Math.abs(ms) < 10 ? 'Your timing setup is spot on, so no correction is needed.'
+      : ms > 0 ? 'Your hits arrive about ' + ms + ' ms after the click. Veytra now corrects for that.'
+      : 'Your hits land about ' + (-ms) + ' ms before the click. Veytra now corrects for that.';
+  }
 
   /* ---------- Players ---------- */
   var SWATCHES = ['#FFD23F', '#FF9F1C', '#FF4F79', '#3EC6FF', '#4E7BFF', '#A06BFF', '#2ED3B7', '#B8F35A'];
@@ -145,34 +162,72 @@
     if (V.input.state === 'unsupported') {
       return '<aside class="hint panel"><p><strong>This browser can’t hear USB drum kits.</strong> You can still play every lesson with the on-screen pads. To use your kit, open Veytra in Chrome or Edge on a computer, Chromebook or Android tablet.</p></aside>';
     }
+    if (!V.store.settings.setupDone) {
+      return '<aside class="hint panel setup-card"><div><p><strong>Set up your drum kit</strong></p><p class="muted">Three quick steps: connect the kit, check every pad, and check the timing. A grown-up might like to help.</p></div>' +
+        '<div class="row"><button class="btn primary" data-go="setup">Set up my kit</button><button class="link" data-skip-setup>Not now</button></div></aside>';
+    }
     return '<aside class="hint panel"><p>Plug your drum module into this device with a USB cable, turn it on, then connect.</p><button class="btn" data-connect>Connect kit</button></aside>';
+  }
+
+  function lessonMeta(l) {
+    var secs = V.lessonSeconds(l);
+    return (l.song ? 'Song, ' : '') + (secs >= 90 ? 'about ' + (Math.round(secs / 30) / 2) + ' minutes' : Math.round(secs / 5) * 5 + ' seconds');
+  }
+
+  // The last seven days as little bars: how long this player practised each day.
+  function weekHtml() {
+    var days = V.store.days(7);
+    var total = days.reduce(function (t, d) { return t + d.mins; }, 0);
+    var active = days.filter(function (d) { return d.goes > 0; }).length;
+    var max = Math.max(10, Math.max.apply(null, days.map(function (d) { return d.mins; })));
+    var names = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    return '<section class="week panel"><div class="week-text"><h2>This week</h2>' +
+      '<p class="week-big">' + total + '<span> min</span></p>' +
+      '<p class="muted small">' + (active ? 'Practised on ' + active + ' day' + (active === 1 ? '' : 's') + ' out of the last 7.' : 'No practice yet this week. A few minutes a day is plenty.') + '</p></div>' +
+      '<ol class="week-bars" aria-hidden="true">' + days.map(function (d, i) {
+        return '<li class="' + (d.goes ? 'on' : '') + (i === 6 ? ' today' : '') + '"><span style="height:' + Math.round(8 + 52 * d.mins / max) + 'px"></span><b>' + names[d.date.getDay()] + '</b></li>';
+      }).join('') + '</ol>' +
+      '<button class="btn ghost" data-go="progress">See my progress</button></section>';
   }
 
   Screens.home = function () {
     var p = V.store.active();
     if (!p) return App.go('profiles');
     var nx = nextUp();
+    var nxProg = V.store.lessonProgress(nx.id);
     var max = V.LESSONS.length * 3;
     root.innerHTML = header() +
       '<main class="wrap home">' +
-      '<section class="hello">' +
-      '<div><h1>Ready, ' + esc(p.name) + '?</h1><p class="muted">' + V.store.totalStars() + ' of ' + max + ' stars earned</p></div>' +
-      '<button class="btn primary big" data-lesson="' + nx.id + '">Play ' + esc(nx.title) + '</button>' +
+      '<div class="home-top">' +
+      '<section class="hero panel" style="--wc:' + nx.world.color + '">' +
+      '<p class="eyebrow">' + (nxProg && nxProg.plays ? 'Keep going' : 'Up next') + ', ' + esc(p.name) + '</p>' +
+      '<h1>' + esc(nx.title) + '</h1>' +
+      '<p class="muted">' + esc(nx.world.title) + ', lesson ' + (nx.index + 1) + '. ' + lessonMeta(nx) + '.</p>' +
+      '<div class="row hero-row"><button class="btn primary big" data-lesson="' + nx.id + '">Play</button>' +
+      stars(nxProg ? nxProg.stars : 0, 'medium') + '</div>' +
       '</section>' +
+      weekHtml() +
+      '</div>' +
       kitHint() +
-      V.WORLDS.map(function (w, wi) {
+      V.WORLDS.map(function (w) {
+        var got = w.lessons.reduce(function (t, l) { var lp = V.store.lessonProgress(l.id); return t + (lp ? lp.stars : 0); }, 0);
+        var of = w.lessons.length * 3;
         return '<section class="world" style="--wc:' + w.color + '">' +
-          '<div class="world-head"><h2>' + esc(w.title) + '</h2><p>' + esc(w.blurb) + '</p></div>' +
+          '<div class="world-head"><div><h2>' + esc(w.title) + '</h2><p>' + esc(w.blurb) + '</p></div>' +
+          '<div class="world-stars"><span>' + got + ' of ' + of + ' stars</span><span class="world-bar"><span style="width:' + Math.round(100 * got / of) + '%"></span></span></div></div>' +
           '<ol class="pads">' + w.lessons.map(function (l) {
             var lp = V.store.lessonProgress(l.id);
             var open = V.isUnlocked(l);
             return '<li><button class="pad' + (open ? '' : ' locked') + (l.id === nx.id ? ' next' : '') + '" data-lesson="' + l.id + '"' + (open ? '' : ' aria-disabled="true"') + '>' +
               '<span class="head"><span class="num">' + (l.index + 1) + '</span>' + (open ? '' : '<span class="lock">' + LOCK + '</span>') + '</span>' +
               '<span class="pad-title">' + esc(l.title) + '</span>' +
+              (l.song ? '<span class="tag">Song</span>' : '') +
               stars(lp ? lp.stars : 0, 'small') + '</button></li>';
           }).join('') + '</ol></section>';
       }).join('') +
-      '<section class="foot-links"><button class="btn ghost" data-go="kit">Test your kit and settings</button></section>' +
+      '<section class="foot-links row"><span class="muted">' + V.store.totalStars() + ' of ' + max + ' stars earned.</span>' +
+      '<button class="btn ghost" data-go="progress">My progress</button>' +
+      '<button class="btn ghost" data-go="kit">Kit and settings</button></section>' +
       '</main>';
 
     bindGo(root);
@@ -183,6 +238,8 @@
         App.go('lesson', { id: l.id });
       });
     });
+    var skip = V.$('[data-skip-setup]', root);
+    if (skip) skip.addEventListener('click', function () { V.store.settings.setupDone = true; V.store.saveSettings(); App.go('home'); });
     var c = V.$('[data-connect]', root);
     if (c) c.addEventListener('click', function () {
       V.input.connectMidi().then(function () {
@@ -254,28 +311,15 @@
     }
     var part = params.section != null ? String(params.section) : l.song ? String(l.practice != null ? l.practice : 0) : 'all';
 
-    root.innerHTML = header() +
-      '<main class="wrap lesson" style="--wc:' + l.world.color + '">' +
-      '<button class="back" data-go="home">All lessons</button>' +
-      '<div class="lesson-head">' +
-      '<h1>' + esc(l.title) + '</h1>' +
-      '<p class="muted">' + esc(l.world.title) + ', lesson ' + (l.index + 1) + ' of ' + V.LESSONS.length +
-      (prog && prog.best ? '. Best score ' + Math.round(prog.best * 100) + '%' : '') + '</p>' +
-      stars(prog ? prog.stars : 0, 'medium') +
-      '</div>' +
-      '<div class="lesson-grid">' +
-      '<section class="how panel"><h2>How to play it</h2><ol class="steps">' +
-      l.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
-      (l.tip ? '<p class="tip"><strong>Coach tip.</strong> ' + esc(l.tip) + '</p>' : '') +
-      '</section>' +
-      '<section class="pattern panel"><h2>The pattern</h2>' +
-      uniq.map(function (n) { return gridHtml(n, l.patterns[n]); }).join('') +
-      (l.song ? '<p class="muted small">The song, ' + lengthText + ' at full speed:</p><ol class="form-chips song-map">' +
-          l.song.map(function (sec) { return '<li><strong>' + esc(sec.name) + '</strong> ' + sec.bars.length + ' bars</li>'; }).join('') + '</ol>'
-        : formText ? '<p class="muted small">' + formText + '</p>' :
-        '<p class="muted small">Bar order:</p><ol class="form-chips">' + l.form.map(function (n) { return '<li>' + esc(PATTERN_NAMES[n] || n) + '</li>'; }).join('') + '</ol>') +
-      '</section></div>' +
+    var playPanel =
       '<section class="play-panel panel">' +
+      '<div class="modes">' +
+      '<button class="mode" data-mode="listen"><strong>Listen</strong><span>Hear how it goes</span></button>' +
+      '<button class="mode" data-mode="learn"><strong>Learn slowly</strong><span>Notes wait until you hit them</span></button>' +
+      '<button class="mode" data-mode="practice"><strong>Practice</strong><span>' + (l.song ? 'Loops one part, and speeds up as you improve' : 'Loops, and speeds up as you improve') + '</span></button>' +
+      '<button class="mode primary" data-mode="perform"><strong>Play for stars</strong><span>' + (l.song ? 'The whole song, scored' : 'One go, scored') + '</span></button>' +
+      '</div>' +
+      '<div class="play-options">' +
       '<div class="tempo"><label for="bpm">Speed</label>' +
       '<button class="btn ghost sq" data-bpm="-5" aria-label="Slower">−</button>' +
       '<input type="range" id="bpm" min="' + minBpm + '" max="' + maxBpm + '" value="' + bpm + '">' +
@@ -288,12 +332,36 @@
         }).join('') +
         '<label><input type="radio" name="part" value="all"' + (part === 'all' ? ' checked' : '') + '><span>Whole song</span></label>' +
         '</div></fieldset>' : '') +
-      '<div class="modes">' +
-      '<button class="mode" data-mode="listen"><strong>Listen</strong><span>Hear how it goes</span></button>' +
-      '<button class="mode" data-mode="learn"><strong>Learn slowly</strong><span>Notes wait until you hit them</span></button>' +
-      '<button class="mode" data-mode="practice"><strong>Practice</strong><span>' + (l.song ? 'Loops one part, and speeds up as you improve' : 'Loops, and speeds up as you improve') + '</span></button>' +
-      '<button class="mode primary" data-mode="perform"><strong>Play for stars</strong><span>' + (l.song ? 'The whole song, scored' : 'One go, scored') + '</span></button>' +
-      '</div></section></main>';
+      '</div></section>';
+
+    var songMap = l.song ? '<div class="song-map-fig"><p class="muted small">The song, ' + lengthText + ' at full speed:</p>' +
+      '<div class="songbar map">' + l.song.map(function (sec) {
+        return '<div class="part" style="flex:' + sec.bars.length + ' 1 0"><span class="part-name">' + esc(sec.name) + '</span></div>';
+      }).join('') + '</div></div>' : '';
+
+    root.innerHTML = header() +
+      '<main class="wrap lesson" style="--wc:' + l.world.color + '">' +
+      '<button class="back" data-go="home">All lessons</button>' +
+      '<div class="lesson-head">' +
+      '<p class="eyebrow">' + esc(l.world.title) + ', lesson ' + (l.index + 1) + ' of ' + V.LESSONS.length + '</p>' +
+      '<h1>' + esc(l.title) + '</h1>' +
+      '<div class="row">' + stars(prog ? prog.stars : 0, 'medium') +
+      '<span class="muted">' + (prog && prog.best ? 'Best score ' + Math.round(prog.best * 100) + '%. ' : '') +
+      (prog && prog.plays ? 'Played ' + prog.plays + ' time' + (prog.plays === 1 ? '' : 's') + '.' : 'Not played yet.') + '</span></div>' +
+      '</div>' +
+      playPanel +
+      '<div class="lesson-grid">' +
+      '<section class="how panel"><h2>How to play it</h2><ol class="steps">' +
+      l.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
+      (l.tip ? '<p class="tip"><strong>Coach tip.</strong> ' + esc(l.tip) + '</p>' : '') +
+      songMap +
+      '</section>' +
+      '<section class="pattern panel"><h2>' + (uniq.length > 1 ? 'The patterns' : 'The pattern') + '</h2>' +
+      '<div class="pattern-grid">' + uniq.map(function (n) { return gridHtml(n, l.patterns[n]); }).join('') + '</div>' +
+      (l.song ? '' : formText ? '<p class="muted small">' + formText + '</p>' :
+        '<p class="muted small">Bar order:</p><ol class="form-chips">' + l.form.map(function (n) { return '<li>' + esc(PATTERN_NAMES[n] || n) + '</li>'; }).join('') + '</ol>') +
+      '</section></div>' +
+      '</main>';
 
     bindGo(root);
     var range = V.$('#bpm', root), out = V.$('#bpm-out', root);
@@ -381,32 +449,27 @@
 
   Screens.kit = function (params) {
     var s = V.store.settings;
-    var cal = params && params.calibration;
-    var calMsg = '';
-    if (cal) {
-      if (cal.hitsTimed < 8) calMsg = 'Not enough hits to measure. Try again and hit the snare with every click.';
-      else {
-        var ms = V.clamp(Math.round(cal.medianOffset), -80, 150);
-        s.latencyMs = ms;
-        V.store.saveSettings();
-        calMsg = Math.abs(ms) < 10 ? 'Your timing setup is spot on, so no correction is needed.'
-          : ms > 0 ? 'Your hits arrive about ' + ms + ' ms after the click. Veytra now corrects for that.'
-          : 'Your hits land about ' + (-ms) + ' ms before the click. Veytra now corrects for that.';
-      }
-    }
+    var calMsg = applyCalibration(params && params.calibration);
+    var tab = (params && params.tab) || 'kit';
+    var returnTo = params && params.returnTo;
 
     root.innerHTML = header() +
       '<main class="wrap kit">' +
       '<button class="back" data-go="home">All lessons</button>' +
-      '<h1>Your kit</h1>' +
-      '<div class="kit-grid">' +
-      '<section class="panel connect"><h2>Connection</h2><div class="conn">' + connectionHtml() + '</div>' +
-      (V.input.midiSupported ? '<button class="btn primary" data-connect>' + (V.input.hasKit() ? 'Check again' : 'Connect kit') + '</button>' : '') +
+      '<h1>Kit and settings</h1>' +
+      '<div class="tabs" role="tablist">' +
+      [['kit', 'Your kit'], ['sound', 'Sound'], ['settings', 'Settings and backup']].map(function (t) {
+        return '<button role="tab" data-tab="' + t[0] + '" aria-selected="' + (tab === t[0]) + '">' + t[1] + '</button>';
+      }).join('') + '</div>' +
+      '<div class="kit-grid" data-show="' + tab + '">' +
+      '<section class="panel connect" data-in="kit"><h2>Connection</h2><div class="conn">' + connectionHtml() + '</div>' +
+      (V.input.midiSupported ? '<div class="row"><button class="btn primary" data-connect>' + (V.input.hasKit() ? 'Check again' : 'Connect kit') + '</button>' +
+        '<button class="btn ghost" data-go="setup">Run the setup steps again</button></div>' : '') +
       '</section>' +
-      '<section class="panel live"><h2>Test your pads</h2><p class="muted">Hit each pad. The matching drum lights up here.</p>' + kitSvg() +
+      '<section class="panel live" data-in="kit"><h2>Test your pads</h2><p class="muted">Hit each pad. The matching drum lights up here.</p>' + kitSvg() +
       '<p class="readout" aria-live="polite">Waiting for a hit</p>' +
       '<p class="pedal-readout muted small" aria-live="polite"></p></section>' +
-      '<section class="panel map"><h2>Map my kit</h2>' +
+      '<section class="panel map" data-in="kit"><h2>Map my kit</h2>' +
       '<p class="muted">If the wrong drum lights up, Veytra can learn your kit. It asks you to hit each pad in turn. To put just one pad right, press Change beside its drum below.</p>' +
       '<div class="row"><button class="btn" data-map' + (V.input.hasKit() ? '' : ' disabled') + '>Map my kit</button>' +
       (s.noteMap ? '<button class="btn ghost" data-map-reset>Use the standard map</button>' : '') + '</div>' +
@@ -418,13 +481,13 @@
       '<p class="muted small">Every signal heard since this page opened. If a pad or pedal never shows up here, the drum module isn’t sending anything for it, so check its cable.</p>' +
       '<div class="heard" aria-live="off"></div>' +
       '<button class="btn ghost" data-copy-report>Copy this for Claude</button></section>' +
-      '<section class="panel timing"><h2>Check my timing</h2>' +
+      '<section class="panel timing" data-in="kit"><h2>Check my timing</h2>' +
       '<p class="muted">Play the snare along with 16 clicks. Veytra measures any delay from your kit and cables, then corrects for it.</p>' +
       (calMsg ? '<p class="cal-msg">' + calMsg + '</p>' : '') +
       '<button class="btn" data-calibrate>Check my timing</button>' +
       '<label class="slider"><span>Timing correction</span><input type="range" name="latencyMs" min="-80" max="150" value="' + s.latencyMs + '"><output>' + s.latencyMs + ' ms</output></label>' +
       '</section>' +
-      '<section class="panel sound"><h2>Sound</h2>' +
+      '<section class="panel sound" data-in="sound"><h2>Sound</h2>' +
       (V.audio.canChooseOutput()
         ? '<label class="picker"><span>Play Veytra’s sound through</span><select name="audioOutput"><option value="">The computer’s sound setting</option></select></label>' +
           '<div class="speakers-hidden" hidden><p class="muted small">Chrome only lists your speakers after you allow the microphone. Veytra doesn’t record anything; it switches the microphone straight off again.</p>' +
@@ -435,7 +498,7 @@
         s.appSounds === 'always' ? 'always' : 'auto') +
       '<p class="muted small">On plays every pad you hit through the speakers above. Off leaves the drum sounds to the drum module and its headphones. The on-screen pads always make sound.</p>' +
       '</section>' +
-      '<section class="panel settings"><h2>Settings</h2>' +
+      '<section class="panel settings" data-in="settings"><h2>Settings</h2>' +
       segmented('strictness', 'Timing', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['strict', 'Strict']]) +
       segmented('noteSpeed', 'Note speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]) +
       segmented('showPads', 'On-screen pads', [['auto', 'When no kit'], ['always', 'Always'], ['never', 'Never']]) +
@@ -446,10 +509,60 @@
       check('backing', 'Backing music') +
       check('unlockAll', 'Unlock every lesson (for grown-ups)') +
       '</section>' +
-      '<section class="panel keys"><h2>No kit handy?</h2><p class="muted">On a computer keyboard, A S D F G H J play hi-hat, crash, snare, tom 1, tom 2, floor tom and ride. Space is the kick. On a tablet, use the on-screen pads.</p></section>' +
+      '<section class="panel keys" data-in="settings"><h2>No kit handy?</h2><p class="muted">On a computer keyboard, A S D F G H J play hi-hat, crash, snare, tom 1, tom 2, floor tom and ride. Space is the kick. On a tablet, use the on-screen pads.</p></section>' +
+      '<section class="panel backup" data-in="settings"><h2>Backup</h2>' +
+      '<p class="muted">Players, stars and practice history are saved only in this browser on this computer. Save a backup now and then, and use it to move everything to another computer.</p>' +
+      '<div class="row"><button class="btn" data-backup>Save a backup</button>' +
+      '<label class="btn ghost file-btn">Restore from a backup<input type="file" accept=".json,application/json" data-restore></label></div>' +
+      '<div class="restore-ask" hidden></div></section>' +
       '</div></main>';
 
     bindGo(root);
+    V.$$('.tabs [data-tab]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        V.$$('.tabs [data-tab]', root).forEach(function (x) { x.setAttribute('aria-selected', String(x === b)); });
+        V.$('.kit-grid', root).dataset.show = b.dataset.tab;
+      });
+    });
+
+    // Backup: one file holding everything saved in this browser.
+    V.$('[data-backup]', root).addEventListener('click', function () {
+      var blob = new Blob([JSON.stringify(V.store.exportData(), null, 1)], { type: 'application/json' });
+      var a = document.createElement('a');
+      var d = new Date();
+      a.href = URL.createObjectURL(blob);
+      a.download = 'veytra-backup-' + d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2) + '.json';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+      toast('Backup saved to your Downloads folder.');
+    });
+    var restoreAsk = V.$('.restore-ask', root);
+    V.$('[data-restore]', root).addEventListener('change', function (e) {
+      var file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        var data = null, info = null;
+        try { data = JSON.parse(reader.result); info = V.store.describeBackup(data); } catch (err) { /* not a backup */ }
+        restoreAsk.hidden = false;
+        if (!info) { restoreAsk.innerHTML = '<p class="cal-msg">That file isn’t a Veytra backup, so nothing was changed.</p>'; return; }
+        var when = info.exported ? new Date(info.exported) : null;
+        restoreAsk.innerHTML = '<p class="cal-msg">This backup has ' + info.players.length + ' player' + (info.players.length === 1 ? '' : 's') +
+          (info.players.length ? ': ' + esc(info.players.join(', ')) : '') +
+          (when && !isNaN(when) ? '. It was saved on ' + when.toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' }) : '') +
+          '. Restoring it replaces everything saved on this computer now.</p>' +
+          '<div class="row"><button class="btn primary" data-do-restore>Replace and restore</button><button class="btn ghost" data-no-restore>Cancel</button></div>';
+        V.$('[data-do-restore]', restoreAsk).addEventListener('click', function () {
+          if (V.store.importData(data)) { V.audio.setVolume(V.store.settings.volume); toast('Backup restored.'); App.go(V.store.active() ? 'home' : 'profiles'); }
+        });
+        V.$('[data-no-restore]', restoreAsk).addEventListener('click', function () { restoreAsk.hidden = true; });
+      };
+      reader.readAsText(file);
+    });
+
     var readout = V.$('.readout', root);
     var svg = V.$('.kit-svg', root);
 
@@ -661,7 +774,7 @@
         V.store.saveSettings();
         stopWizard();
         toast('Kit mapped. Hit each pad to check it.');
-        App.go('kit');
+        App.go(returnTo || 'kit', { step: 2 });
       }
       function render() {
         var i = picks.length;
@@ -695,6 +808,7 @@
       }
       render();
     });
+    if (params && params.startMap && V.input.hasKit()) mapBtn.click();
 
     return function () {
       offHit(); offRaw(); offStatus(); offPedal(); offHeard(); offHeardPedal(); stopWizard();

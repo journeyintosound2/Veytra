@@ -126,7 +126,8 @@
     this.basePerf = 0;
     this.schedBeat = -this.leadIn;
     this.running = false;
-    this.paused = false;
+    this.paused = false;    // Learn slowly: waiting for the player to find a note
+    this.held = false;      // the player pressed Pause
     this.done = false;
 
     this.latency = this.mode === 'calibrate' ? 0 : (s.latencyMs || 0);
@@ -156,7 +157,7 @@
 
     msPerBeat: function () { return 60000 / this.bpm; },
     beatAt: function (perf) {
-      if (!this.running || this.paused) return this.baseBeat;
+      if (!this.running || this.paused || this.held) return this.baseBeat;
       return this.baseBeat + (perf - this.basePerf) / this.msPerBeat();
     },
     perfAtBeat: function (b) { return this.basePerf + (b - this.baseBeat) * this.msPerBeat(); },
@@ -177,6 +178,21 @@
       this.basePerf = performance.now() + 120;
       this.running = true;
       this._emit('start');
+    },
+
+    // Pause: the song clock stops where it is. release() carries on from the same beat.
+    hold: function () {
+      if (!this.running || this.done || this.held) return;
+      this.baseBeat = this.beatAt(performance.now());
+      this.held = true;
+      this._emit('hold');
+    },
+    release: function () {
+      if (!this.held) return;
+      this.basePerf = performance.now();
+      this.held = false;
+      this.schedBeat = Math.max(this.schedBeat, Math.ceil(this.baseBeat * 2) / 2);
+      this._emit('release');
     },
 
     setBpm: function (bpm) {
@@ -219,7 +235,7 @@
 
     /* ---------- per-frame update ---------- */
     update: function (now) {
-      if (!this.running || this.done) return;
+      if (!this.running || this.done || this.held) return;
       var beat = this.beatAt(now);
       var mspb = this.msPerBeat();
       var self = this;
@@ -320,7 +336,7 @@
 
     /* ---------- hits ---------- */
     hit: function (h) {
-      if (!this.running || this.done) return;
+      if (!this.running || this.done || this.held) return;
       if (this.mode === 'listen') return;
       if (this.mode === 'learn') return this.learnHit(h);
       var t = h.t - this.latency;

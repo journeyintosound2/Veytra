@@ -108,13 +108,15 @@ js/engine.js          song clock, timing judge, learn/practice/perform modes
 js/highway.js         the falling-note display
 js/play.js            the play screen
 js/results.js         the results screen
+js/setup.js           first-time kit setup steps
+js/progress.js        practice history page
 js/app.js             the other screens
 sounds/kit/           drum recordings (Creative Commons 0; see CREDITS.md there)
 sw.js, manifest.webmanifest, icons/   install-to-home-screen and offline support
 fonts/                Unbounded and Atkinson Hyperlegible (SIL Open Font Licence)
 ```
 
-No build step and no dependencies. Never add commercial songs to this folder: the site is public, so anything here is published. Progress is stored per browser, so each device keeps its own players and stars.
+No build step and no dependencies. Never add commercial songs to this folder: the site is public, so anything here is published. Progress is stored per browser, so each device keeps its own players and stars. To move it to another computer, open Kit and settings, choose Settings and backup, then Save a backup; on the other computer use Restore from a backup.
 
 ## Ideas for next steps
 

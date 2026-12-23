@@ -4,6 +4,8 @@
   var Screens = V.screens = V.screens || {};
   var MODE_LABEL = { listen: 'Listening', learn: 'Learn slowly', practice: 'Practice', perform: 'Play for stars', calibrate: 'Hit the snare with each click' };
 
+  var PAUSE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1.5" fill="currentColor"/></svg>';
+
   function wantPads() {
     var s = V.store.settings.showPads;
     if (s === 'always') return true;
@@ -32,6 +34,8 @@
     var mode = params.mode;
     var session = new V.Session({ lesson: lesson, mode: mode, bpm: params.bpm || lesson.bpm, section: params.section });
     var pads = wantPads();
+    var canLoop = !!lesson.song && mode !== 'learn';
+    var leaveTo = calibrate ? (params.returnTo || 'kit') : 'lesson';
     var scored = mode === 'perform' || mode === 'practice';
     var partName = session.section != null ? session.sections[0].name : '';
     var back = { id: lesson.id, bpm: session.startBpm, section: session.section };
@@ -39,7 +43,8 @@
     root.innerHTML =
       '<div class="play">' +
       '<div class="hud">' +
-      '<button class="btn ghost hud-stop" data-stop>' + (mode === 'practice' ? 'Finish' : 'Stop') + '</button>' +
+      '<button class="btn ghost hud-stop" data-pause aria-label="Pause">' + PAUSE_ICON + '<span>Pause</span></button>' +
+      (mode === 'practice' ? '<button class="btn ghost" data-finish>Finish</button>' : '') +
       '<div class="hud-title"><strong>' + esc(lesson.title) + '</strong><span>' + MODE_LABEL[mode] +
       (partName ? ': ' + esc(partName) : '') + '</span></div>' +
       '<div class="hud-tempo">' +
@@ -58,7 +63,30 @@
         return '<button class="tp' + (session.usedLanes[l] ? '' : ' unused') + '" data-lane="' + l + '" style="--c:' + V.LANE[l].color + '">' + V.LANE[l].short + '</button>';
       }).join('') +
       '<button class="tp kick' + (session.usedLanes.kick ? '' : ' unused') + '" data-lane="kick" style="--c:' + V.LANE.kick.color + '">Kick</button>' +
-      '</div></div>';
+      '</div>' +
+      '<div class="pause" hidden><div class="pause-card panel" role="dialog" aria-label="Paused">' +
+      '<h2>Paused</h2>' +
+      '<div class="pause-main">' +
+      '<button class="btn primary big" data-resume>Carry on</button>' +
+      '<button class="btn big" data-restart>Start again</button>' +
+      (mode === 'practice' ? '<button class="btn big" data-finish>Finish and see my score</button>' : '') +
+      '</div>' +
+      (canLoop ? '<div class="pause-loop"><h3 class="sub">Loop one part</h3><p class="muted small">Practise just the bit you want, as slowly as you like.</p><div class="row">' +
+        lesson.song.map(function (sec, i) {
+          return '<button class="btn ghost small-btn' + (session.section === i ? ' on' : '') + '" data-loop="' + i + '">' + esc(sec.name) + '</button>';
+        }).join('') +
+        (session.section != null ? '<button class="btn ghost small-btn" data-loop="all">Whole song</button>' : '') +
+        '</div></div>' : '') +
+      (calibrate ? '' : '<div class="pause-speed"><h3 class="sub">Speed</h3><div class="row">' +
+        '<button class="btn ghost sq" data-speed="-5" aria-label="Slower">−</button>' +
+        '<output class="speed-out">' + session.bpm + ' BPM</output>' +
+        '<button class="btn ghost sq" data-speed="5" aria-label="Faster">+</button>' +
+        '<span class="muted small">' + (mode === 'practice' ? 'Changes straight away.' : 'A new speed starts the ' + (lesson.song ? 'song' : 'lesson') + ' again.') + '</span></div></div>') +
+      '<button class="btn ghost" data-leave>' + (calibrate ? 'Stop' : 'Back to the lesson') + '</button>' +
+      '<p class="muted small pause-keys">Press Esc to pause or carry on.</p>' +
+      '</div></div>' +
+      '<div class="countdown" hidden aria-live="assertive"></div>' +
+      '</div>';
 
     var canvas = V.$('canvas', root);
     var hw = new V.Highway(canvas, session);
@@ -68,6 +96,9 @@
     var fillEls = partEls.map(function (el) { return V.$('.part-fill', el); });
     var nowPart = -1;
     var raf = 0, timer = 0, lastHud = 0, ended = false, aborted = false;
+    var playedMs = 0, lastTick = performance.now();   // time spent actually playing, for the practice history
+    var pauseEl = V.$('.pause', root), countEl = V.$('.countdown', root);
+    var countTimer = 0;
     var wake = null;
 
     var ro = new ResizeObserver(function () { hw.resize(); });
@@ -75,7 +106,11 @@
 
     var offHit = V.input.onHit(function (h) { hw.hitLane(h.lane); session.hit(h); });
     session.on('judge', function (ev) { hw.feedback(ev); });
-    session.on('tempo', function (bpm) { bpmOut.textContent = bpm + ' BPM'; });
+    session.on('tempo', function (bpm) {
+      bpmOut.textContent = bpm + ' BPM';
+      var so = V.$('.speed-out', root);
+      if (so) { so.textContent = bpm + ' BPM'; newBpm = bpm; }
+    });
     session.on('loop', function (info) {
       if (info.sped) hw.showBanner('Nice! Speeding up to ' + info.bpm + ' BPM');
       else if (info.acc >= 0.9 && info.atTarget) hw.showBanner('Full speed and ' + Math.round(info.acc * 100) + '%. Try Play for stars');
@@ -88,8 +123,9 @@
     });
 
     function finish(r) {
+      r.seconds = playedMs / 1000;
       if (mode === 'listen') return App.go('lesson', back);
-      if (calibrate) return App.go('kit', { calibration: r });
+      if (calibrate) return App.go(leaveTo, { calibration: r, step: 3 });
       if (mode === 'practice' && r.total === 0) return App.go('lesson', back);
       var rec = V.store.recordResult(lesson.id, r);
       App.go('results', { lessonId: lesson.id, result: r, rec: rec });
@@ -111,6 +147,8 @@
 
     function frame() {
       var now = performance.now();
+      if (!session.held && !session.paused && session.beatAt(now) >= 0) playedMs += Math.min(100, now - lastTick);
+      lastTick = now;
       session.update(now);
       hw.draw(now);
       showProgress(now);
@@ -124,12 +162,75 @@
     // Keep audio scheduling going even if animation frames stall.
     timer = setInterval(function () { session.update(performance.now()); }, 25);
 
-    V.$('[data-stop]', root).addEventListener('click', function () {
-      if (mode === 'practice') { session.stop(); return; }
+    /* ----- pause, carry on, start again, loop a part ----- */
+    function pause() {
+      if (ended || session.held) return;
+      clearInterval(countTimer);
+      countEl.hidden = true;
+      session.hold();
+      pauseEl.hidden = false;
+      V.$('[data-resume]', root).focus();
+    }
+    // Counts 3, 2, 1 with the click so the player can get their sticks ready.
+    function resume() {
+      if (!session.held || !pauseEl || pauseEl.hidden) return;
+      pauseEl.hidden = true;
+      var n = 3;
+      countEl.hidden = false;
+      countEl.textContent = n;
+      V.audio.click(V.audio.ctx ? V.audio.ctx.currentTime : 0, true);
+      clearInterval(countTimer);
+      countTimer = setInterval(function () {
+        n--;
+        if (n > 0) { countEl.textContent = n; V.audio.click(V.audio.ctx.currentTime, false); return; }
+        clearInterval(countTimer);
+        countEl.hidden = true;
+        session.release();
+      }, 600);
+    }
+    function leave() {
       aborted = true;
       session.stop();
-      App.go(calibrate ? 'kit' : 'lesson', calibrate ? {} : back);
+      App.go(leaveTo, calibrate ? {} : back);
+    }
+    function restart(change) {
+      aborted = true;
+      session.stop();
+      var p = { lessonId: params.lessonId, mode: mode, bpm: session.startBpm, section: session.section, returnTo: params.returnTo };
+      Object.keys(change || {}).forEach(function (k) { p[k] = change[k]; });
+      App.go('play', p);
+    }
+    V.$('[data-pause]', root).addEventListener('click', pause);
+    V.$('[data-resume]', root).addEventListener('click', resume);
+    V.$('[data-restart]', root).addEventListener('click', function () { restart(mode === 'practice' ? {} : { bpm: newBpm }); });
+    V.$('[data-leave]', root).addEventListener('click', leave);
+    V.$$('[data-finish]', root).forEach(function (b) { b.addEventListener('click', function () { session.stop(); }); });
+    // Looping a part is practice, whatever you were doing before.
+    V.$$('[data-loop]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        var all = b.dataset.loop === 'all';
+        restart({ mode: 'practice', section: all ? null : +b.dataset.loop, bpm: mode === 'practice' ? session.bpm : Math.min(session.bpm, lesson.bpm) });
+      });
     });
+    var speedOut = V.$('.speed-out', root), newBpm = session.bpm;
+    V.$$('[data-speed]', root).forEach(function (b) {
+      b.addEventListener('click', function () {
+        newBpm = V.clamp(newBpm + (+b.dataset.speed), 30, 220);
+        speedOut.textContent = newBpm + ' BPM';
+        if (mode === 'practice') session.setBpm(newBpm);
+        else {
+          var again = V.$('[data-restart]', root);
+          again.textContent = newBpm === session.bpm ? 'Start again' : 'Start again at ' + newBpm + ' BPM';
+          V.$('[data-resume]', root).hidden = newBpm !== session.bpm;
+        }
+      });
+    });
+    function onKey(e) {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      if (session.held) { if (!pauseEl.hidden) resume(); } else pause();
+    }
+    document.addEventListener('keydown', onKey);
     V.$$('[data-tempo]', root).forEach(function (b) {
       b.addEventListener('click', function () { session.setBpm(session.bpm + (+b.dataset.tempo)); });
     });
@@ -150,9 +251,8 @@
       });
     });
 
-    function onVis() {
-      if (document.hidden && !ended) { aborted = true; session.stop(); App.go(calibrate ? 'kit' : 'lesson', calibrate ? {} : back); }
-    }
+    // Switching to another tab or window pauses, so nothing is lost.
+    function onVis() { if (document.hidden && !ended) pause(); }
     document.addEventListener('visibilitychange', onVis);
     try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () {}); } catch (e) { /* ignore */ }
 
@@ -168,6 +268,8 @@
       ro.disconnect();
       offHit();
       document.removeEventListener('visibilitychange', onVis);
+      document.removeEventListener('keydown', onKey);
+      clearInterval(countTimer);
       if (wake) { try { wake.release(); } catch (e) { /* ignore */ } }
       App.session = null;
       App.highway = null;

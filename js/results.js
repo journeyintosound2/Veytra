@@ -66,6 +66,19 @@
     return 'Nice and even. To turn Goods into Perfects, listen to the click while you play.';
   }
 
+  // Scores from this player's recent scored goes at this lesson, so they can see themselves improving.
+  function trend(lessonId) {
+    var goes = V.store.historyFor().filter(function (e) { return e.lesson === lessonId && e.mode === 'perform' && e.acc != null; }).slice(-8);
+    if (goes.length < 2) return '';
+    var first = goes[0].acc, last = goes[goes.length - 1].acc;
+    var best = Math.max.apply(null, goes.slice(0, -1).map(function (e) { return e.acc; }));
+    var note = last > best ? 'Your best yet.' : last >= first + 0.03 ? 'Up from ' + pct(first) + '% when you started.' : 'Keep going. Every go counts.';
+    return '<section class="panel trend"><h2>Your last ' + goes.length + ' goes</h2><ol class="trend-bars">' +
+      goes.map(function (e, i) {
+        return '<li class="' + (i === goes.length - 1 ? 'now' : '') + '"><em>' + pct(e.acc) + '</em><span style="height:' + Math.round(6 + 64 * e.acc) + 'px"></span></li>';
+      }).join('') + '</ol><p class="muted small">' + note + '</p></section>';
+  }
+
   function report(r, weak) {
     var drums = r.lanes.filter(function (x) { return x.total > 0; });
     var html = '<div class="report">';
@@ -129,7 +142,7 @@
         '<div class="big-number">' + pct(r.acc) + '<span>%</span></div>' +
         '<p class="lede">' + sub + '</p>' +
         (rec.newStars > 0 && nextOpen && r.stars > 0 && next ? '<p class="unlock">New lesson unlocked: ' + esc(next.title) + '</p>' : '') +
-        tipHtml + report(r, weak) +
+        tipHtml + report(r, weak) + trend(l.id) +
         '<dl class="breakdown">' +
         '<div><dt>Perfect</dt><dd>' + r.counts.perfect + '</dd></div>' +
         '<div><dt>Good</dt><dd>' + r.counts.good + '</dd></div>' +
