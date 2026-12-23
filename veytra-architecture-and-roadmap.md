@@ -89,3 +89,17 @@ Written for any beginner, not one age group. 37 lessons in 5 levels, each level 
 - Home: each level is a guided path of lesson cards with the skill as a one-line description.
 - Not done: accents (loud and soft) need hit-strength scoring in the engine; open hi-hat lessons wait until we know what the Turbo's pedal sends.
 - Service worker cache is `veytra-v10`.
+
+## Play-along songs (23 Dec 2026)
+
+A recording the family owns, with a simple scored beat on top. The recorded drum part, melody and lyrics are not transcribed.
+
+- `js/songs.js`: a song looks like a lesson, with id `song-<key>-<beat>` and an `audio` field. The key is a hash of the file, so the same file on another computer finds the same timing and stars. Recordings live in IndexedDB (`veytra-songs`); titles and timing live in localStorage (`veytra.songs`) and go into backups. Recordings never do.
+- `js/beat.js` (background worker): onset detection, tempo to about 0.01 BPM, beat and bar position, tap-along correction, and WSOLA slowing at 70% and 85%.
+- `Track` in `js/songs.js` keeps the notes in step with the recording by easing the note clock toward the audio clock.
+- Four beats per song: slow and steady, boom chick, add the hi-hat, rock beat. Songs are split into eight-bar parts, and each can be switched off or renamed.
+- Song stars are separate from course stars.
+- Limits: 4/4 only, and one steady tempo for the whole song. A song recorded without a click may drift.
+- Tested with generated songs and simulated drumming only. Not yet tested with a commercial recording or the real kit.
+- `.gitignore` blocks audio files except the drum recordings in `sounds/kit`.
+- Service worker cache is `veytra-v11`.

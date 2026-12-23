@@ -73,7 +73,9 @@
   // Shared with the screens that live in their own files.
   V.ui = {
     header: header, stars: stars, bindGo: bindGo, toast: toast,
-    kitSvg: function () { return kitSvg(); },
+    kitSvg: function (used) { return kitSvg(used); },
+    gridHtml: function (name, pat, l) { return gridHtml(name, pat, l); },
+    MODE_ICONS: MODE_ICONS,
     connectionHtml: function () { return connectionHtml(); },
     applyCalibration: function (cal) { return applyCalibration(cal); }
   };
@@ -217,6 +219,7 @@
       weekHtml() +
       '</div>' +
       kitHint() +
+      V.songShelf() +
       V.WORLDS.map(function (w, wi) {
         var got = w.lessons.reduce(function (t, l) { var lp = V.store.lessonProgress(l.id); return t + (lp ? lp.stars : 0); }, 0);
         var of = w.lessons.length * 3;
@@ -245,6 +248,7 @@
       App.go('home');
     });
     bindGo(root);
+    V.bindSongShelf(root);
     V.$$('[data-lesson]', root).forEach(function (b) {
       b.addEventListener('click', function () {
         var l = V.lessonById(b.dataset.lesson);
@@ -304,6 +308,7 @@
   Screens.lesson = function (params) {
     var l = V.lessonById(params.id);
     if (!l) return App.go('home');
+    if (l.audio) return Screens.song(params);
     var prog = V.store.lessonProgress(l.id);
     var minBpm = Math.max(30, l.startBpm - 15);
     var maxBpm = l.bpm + 30;
@@ -862,6 +867,7 @@
   document.addEventListener('keydown', unlockAudio);
 
   V.input.autoConnect();
+  V.songs.refresh().then(function () { if (App.screen === 'home') App.go('home'); });
   App.go(V.store.active() ? 'home' : 'profiles');
 
   if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && location.hostname !== 'localhost') {

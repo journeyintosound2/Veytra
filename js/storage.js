@@ -37,7 +37,9 @@
     activeId: read('active', null),
     progress: read('progress', {}),
     history: read('history', {}),     // {playerId: [one entry per go, oldest first]}
+    songs: cleanSongs(read('songs', {})),   // play-along songs: titles and timing only, never the recordings (see songs.js)
 
+    saveSongs: function () { write('songs', this.songs); },
     saveSettings: function () { write('settings', this.settings); },
     resetSettings: function () { this.settings = Object.assign({}, DEFAULT_SETTINGS); this.saveSettings(); },
 
@@ -73,7 +75,8 @@
     },
     totalStars: function (profileId) {
       var all = this.progress[profileId || this.activeId] || {};
-      return Object.keys(all).reduce(function (s, k) { return s + (all[k].stars || 0); }, 0);
+      // Course stars only. Songs have their own, shown on each song.
+      return Object.keys(all).reduce(function (s, k) { return s + (k.indexOf('song-') === 0 ? 0 : all[k].stars || 0); }, 0);
     },
     recordResult: function (lessonId, r) {
       if (!this.activeId) return null;
@@ -131,7 +134,7 @@
       return {
         app: 'veytra', format: 1, exported: new Date().toISOString(),
         profiles: this.profiles, active: this.activeId, progress: this.progress,
-        history: this.history, settings: this.settings
+        history: this.history, songs: this.songs, settings: this.settings
       };
     },
     // Checks a backup file's contents. Returns a short description, or null if it isn't a Veytra backup.
@@ -149,15 +152,34 @@
       });
       this.progress = data.progress || {};
       this.history = (data.history && typeof data.history === 'object') ? data.history : {};
+      // Songs set up on this computer are kept; the backup's timing wins where both have the same song.
+      this.songs = Object.assign({}, this.songs, cleanSongs(data.songs));
       this.settings = Object.assign({}, DEFAULT_SETTINGS, (data.settings && typeof data.settings === 'object') ? data.settings : {});
       this.activeId = this.profiles.some(function (p) { return p.id === data.active; }) ? data.active : (this.profiles[0] ? this.profiles[0].id : null);
       this.saveProfiles();
       this.saveSettings();
+      this.saveSongs();
       write('progress', this.progress);
       write('history', this.history);
       return true;
     }
   };
+
+  // Song details can come from a backup file, so check everything before using it.
+  function cleanSongs(all) {
+    var out = {};
+    Object.keys(all && typeof all === 'object' ? all : {}).forEach(function (k) {
+      var m = all[k];
+      if (!/^[0-9a-f]{12}$/.test(k) || !m || !(+m.bpm >= 40 && +m.bpm <= 240) || !(+m.last > 0) || !Array.isArray(m.parts) || !m.parts.length) return;
+      out[k] = {
+        key: k, title: String(m.title || 'My song').slice(0, 40), added: +m.added || 0,
+        bpm: +m.bpm, offset: +m.offset || 0, last: +m.last, loud: +m.loud || 0.2,
+        volume: m.volume == null ? 1 : V.clamp(+m.volume || 0, 0, 2), click: !!m.click,
+        parts: m.parts.slice(0, 100).map(function (p, i) { return { name: String(p && p.name || 'Part ' + (i + 1)).slice(0, 14), play: !p || p.play !== false }; })
+      };
+    });
+    return out;
+  }
 
   var HISTORY_MAX = 600;
   function dayKey(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }

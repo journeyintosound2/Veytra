@@ -67,6 +67,16 @@ Some lessons are whole songs with named parts (intro, verse, chorus). For those,
 
 Earning one star unlocks the next lesson. **Unlock every lesson** in Settings is there for grown-ups.
 
+### Play along with a song you own
+
+1. On the home screen, under **Play along**, press **Add a song** and pick an MP3, M4A or WAV. Songs bought from the iTunes Store work. Apple Music and Spotify downloads are locked and won't open.
+2. Veytra finds the tempo and beat one. Listen to the click over the song, near the start and near the end, and fix it if needed. You can also choose which parts the drums play in.
+3. Pick a beat, from **Slow and steady** up to **Rock beat**, and a speed (70%, 85% or full).
+
+The song is kept in that browser on that computer. It is never uploaded, and it isn't in a backup, though its timing and stars are. On another computer, restore the backup and then add the same file again.
+
+Keep song files out of this folder. `.gitignore` blocks common audio files as a safety net.
+
 ### Writing new lessons
 
 Lessons live in `js/lessons.js`. Each bar is a drum grid, one character per step:
@@ -104,6 +114,9 @@ js/input.js           USB-MIDI, on-screen pads, keyboard; note mapping
 js/audio.js           the recorded drum kit (synthesised as a fallback) and the click
 js/band.js            the backing band
 js/lessons.js         the course
+js/songs.js           play-along songs: storage, beats, keeping the recording in step with the notes
+js/beat.js            finds the tempo and beat one, and slows a song without changing its pitch
+js/songpages.js       the play-along screens
 js/engine.js          song clock, timing judge, learn/practice/perform modes
 js/highway.js         the falling-note display
 js/play.js            the play screen

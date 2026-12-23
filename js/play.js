@@ -32,9 +32,15 @@
     var lesson = calibrate ? V.CALIBRATION : V.lessonById(params.lessonId);
     if (!lesson) return App.go('home');
     var mode = params.mode;
+    if (lesson.audio) {
+      params.bpm = V.songs.snap(lesson, params.bpm || lesson.bpm);
+      // The recording has to be in memory, at this speed, before the count-in can start.
+      if (mode !== 'learn' && !V.songs.ready(lesson, params.bpm)) return V.loadSong(lesson, params);
+    }
     var session = new V.Session({ lesson: lesson, mode: mode, bpm: params.bpm || lesson.bpm, section: params.section });
     var pads = wantPads();
     var canLoop = !!lesson.song && mode !== 'learn';
+    var live = mode === 'practice' && !lesson.audio;    // can the speed change without starting again?
     var leaveTo = calibrate ? (params.returnTo || 'kit') : 'lesson';
     var scored = mode === 'perform' || mode === 'practice';
     var partName = session.section != null ? session.sections[0].name : '';
@@ -48,9 +54,9 @@
       '<div class="hud-title"><strong>' + esc(lesson.title) + '</strong><span>' + MODE_LABEL[mode] +
       (partName ? ': ' + esc(partName) : '') + '</span></div>' +
       '<div class="hud-tempo">' +
-      (mode === 'practice' ? '<button class="btn ghost sq" data-tempo="-5" aria-label="Slower">−</button>' : '') +
-      '<output class="bpm-out">' + session.bpm + ' BPM</output>' +
-      (mode === 'practice' ? '<button class="btn ghost sq" data-tempo="5" aria-label="Faster">+</button>' +
+      (live ? '<button class="btn ghost sq" data-tempo="-5" aria-label="Slower">−</button>' : '') +
+      '<output class="bpm-out">' + V.speedText(lesson, session.bpm) + '</output>' +
+      (live ? '<button class="btn ghost sq" data-tempo="5" aria-label="Faster">+</button>' +
         '<label class="toggle"><input type="checkbox" data-auto checked><span>Auto speed-up</span></label>' : '') +
       '</div>' +
       (scored ? '<div class="hud-score"><span class="acc">0%</span><span class="acc-label">Score</span></div>' : '') +
@@ -73,15 +79,16 @@
       '</div>' +
       (canLoop ? '<div class="pause-loop"><h3 class="sub">Loop one part</h3><p class="muted small">Practise just the bit you want, as slowly as you like.</p><div class="row">' +
         lesson.song.map(function (sec, i) {
+          if (sec.rest) return '';
           return '<button class="btn ghost small-btn' + (session.section === i ? ' on' : '') + '" data-loop="' + i + '">' + esc(sec.name) + '</button>';
         }).join('') +
         (session.section != null ? '<button class="btn ghost small-btn" data-loop="all">Whole song</button>' : '') +
         '</div></div>' : '') +
       (calibrate ? '' : '<div class="pause-speed"><h3 class="sub">Speed</h3><div class="row">' +
         '<button class="btn ghost sq" data-speed="-5" aria-label="Slower">−</button>' +
-        '<output class="speed-out">' + session.bpm + ' BPM</output>' +
+        '<output class="speed-out">' + V.speedText(lesson, session.bpm) + '</output>' +
         '<button class="btn ghost sq" data-speed="5" aria-label="Faster">+</button>' +
-        '<span class="muted small">' + (mode === 'practice' ? 'Changes straight away.' : 'A new speed starts the ' + (lesson.song ? 'song' : 'lesson') + ' again.') + '</span></div></div>') +
+        '<span class="muted small">' + (live ? 'Changes straight away.' : 'A new speed starts the ' + (lesson.song ? 'song' : 'lesson') + ' again.') + '</span></div></div>') +
       '<button class="btn ghost" data-leave>' + (calibrate ? 'Stop' : 'Back to the lesson') + '</button>' +
       '<p class="muted small pause-keys">Press Esc to pause or carry on.</p>' +
       '</div></div>' +
@@ -202,7 +209,7 @@
     }
     V.$('[data-pause]', root).addEventListener('click', pause);
     V.$('[data-resume]', root).addEventListener('click', resume);
-    V.$('[data-restart]', root).addEventListener('click', function () { restart(mode === 'practice' ? {} : { bpm: newBpm }); });
+    V.$('[data-restart]', root).addEventListener('click', function () { restart(live ? {} : { bpm: newBpm }); });
     V.$('[data-leave]', root).addEventListener('click', leave);
     V.$$('[data-finish]', root).forEach(function (b) { b.addEventListener('click', function () { session.stop(); }); });
     // Looping a part is practice, whatever you were doing before.
@@ -215,12 +222,12 @@
     var speedOut = V.$('.speed-out', root), newBpm = session.bpm;
     V.$$('[data-speed]', root).forEach(function (b) {
       b.addEventListener('click', function () {
-        newBpm = V.clamp(newBpm + (+b.dataset.speed), 30, 220);
-        speedOut.textContent = newBpm + ' BPM';
-        if (mode === 'practice') session.setBpm(newBpm);
+        newBpm = lesson.audio ? V.songs.step(lesson, newBpm, +b.dataset.speed) : V.clamp(newBpm + (+b.dataset.speed), 30, 220);
+        speedOut.textContent = V.speedText(lesson, newBpm);
+        if (live) session.setBpm(newBpm);
         else {
           var again = V.$('[data-restart]', root);
-          again.textContent = newBpm === session.bpm ? 'Start again' : 'Start again at ' + newBpm + ' BPM';
+          again.textContent = newBpm === session.bpm ? 'Start again' : 'Start again at ' + V.speedText(lesson, newBpm).toLowerCase().replace('bpm', 'BPM');
           V.$('[data-resume]', root).hidden = newBpm !== session.bpm;
         }
       });
@@ -265,6 +272,7 @@
       ended = true;
       cancelAnimationFrame(raf);
       clearInterval(timer);
+      if (session.track) session.track.stop(0.1);
       ro.disconnect();
       offHit();
       document.removeEventListener('visibilitychange', onVis);

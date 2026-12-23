@@ -59,7 +59,7 @@
         var l = V.lessonById(e.lesson);
         if (!l) return '';
         var part = e.section != null && l.song && l.song[e.section] ? ', ' + l.song[e.section].name : '';
-        return '<li><span class="h-main"><strong>' + esc(l.title) + '</strong><span class="muted small">' + esc(when(e.t)) + ' · ' + MODE[e.mode] + esc(part) + ' · ' + e.bpm + ' BPM</span></span>' +
+        return '<li><span class="h-main"><strong>' + esc(l.title) + (l.audio ? ', ' + esc(l.levelName) : '') + '</strong><span class="muted small">' + esc(when(e.t)) + ' · ' + MODE[e.mode] + esc(part) + ' · ' + V.speedText(l, e.bpm) + '</span></span>' +
           '<span class="h-score">' + (e.mode === 'perform' ? ui.stars(e.stars, 'small') : '') + (e.acc == null ? '<span class="muted small">learned</span>' : '<b>' + Math.round(e.acc * 100) + '%</b>') + '</span></li>';
       }).join('') + '</ul>' : '<p class="muted">Every go you have is listed here, with your score.</p>') +
       '</section></div>' +

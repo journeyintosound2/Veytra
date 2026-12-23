@@ -89,7 +89,8 @@
     this.mode = opts.mode;               // listen | learn | practice | perform | calibrate
     this.bpm = opts.bpm;
     this.startBpm = opts.bpm;
-    this.autoSpeed = opts.autoSpeed !== false;
+    // A recording plays at a fixed speed for the whole go, so it never speeds up by itself.
+    this.autoSpeed = opts.autoSpeed !== false && !this.lesson.audio;
     // Which part of a song is being played: a section number, or null for all of it.
     this.section = (this.lesson.song && opts.section != null && this.lesson.song[opts.section]) ? +opts.section : null;
     var chartOpts = {};
@@ -139,6 +140,14 @@
     var used = {};
     this.chart.notes.forEach(function (n) { used[n.lane] = true; });
     this.usedLanes = used;
+
+    // Play-along songs: the recording, lined up with the notes.
+    this.track = null;
+    if (this.lesson.audio && (this.mode === 'perform' || this.mode === 'practice' || this.mode === 'listen')) {
+      var before = 0;
+      if (this.section != null) this.lesson.song.slice(0, this.section).forEach(function (x) { before += x.bars.length; });
+      this.track = new V.songs.Track(this, before * this.bpb);
+    }
   }
 
   Session.prototype = {
@@ -196,6 +205,7 @@
     },
 
     setBpm: function (bpm) {
+      if (this.track) return;             // a recording can't change speed halfway through
       var now = performance.now();
       this.baseBeat = this.beatAt(now);
       this.basePerf = now;
@@ -300,6 +310,7 @@
     schedule: function (now) {
       var A = V.audio;
       if (!A.ctx) return;
+      if (this.track) this.track.sync(now);
       var s = V.store.settings;
       var horizon = this.beatAt(now + 150);
       var mspb = this.msPerBeat();
@@ -311,7 +322,7 @@
           var isBeat = Math.abs(b - Math.round(b)) < 1e-6;
           if (isBeat) {
             var countIn = b < 0;
-            var clickOn = countIn || this.mode === 'calibrate' || (s.metronome && this.mode !== 'learn');
+            var clickOn = countIn || this.mode === 'calibrate' || (s.metronome && this.mode !== 'learn' && (!this.track || this.lesson.audio.click));
             var inBar = ((Math.round(b) % this.bpb) + this.bpb) % this.bpb;
             if (clickOn) A.click(when, inBar === 0);
           }

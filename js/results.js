@@ -88,7 +88,7 @@
     }
     if (r.section == null && r.sections.length > 1) {
       html += '<section class="panel"><h2>Each part of the song</h2><ul class="score-list">' +
-        r.sections.map(function (s) { return row(s.name, s, '#E8B04B', weak === s); }).join('') + '</ul></section>';
+        r.sections.filter(function (s) { return s.total > 0; }).map(function (s) { return row(s.name, s, '#E8B04B', weak === s); }).join('') + '</ul></section>';
     }
     return html + '</div>';
   }
@@ -106,6 +106,9 @@
     var tip = r.mode === 'learn' ? '' : coachTip(r, weak);
     var tipHtml = tip ? '<p class="coach"><strong>Coach tip.</strong> ' + esc(tip) + '</p>' : '';
     var slower = V.clamp(Math.round(Math.min(r.bpm, l.bpm) * 0.8 / 5) * 5, l.startBpm, l.bpm);
+    if (l.audio) slower = V.songs.step(l, r.bpm, -1);
+    var harder = l.audio && r.stars > 0 ? V.songs.harder(l) : null;     // the next beat up, for the same song
+    function speed(bpm) { return V.speedText(l, bpm); }
     var body = '';
     var actions = '';
 
@@ -121,22 +124,23 @@
         '<div class="big-number">' + pct(r.acc) + '<span>%</span></div>' +
         '<p class="lede">' + (onePart ? 'You practised ' + esc(onePart.name) + '. ' : '') +
         (r.loops.length ? r.loops.length + ' loop' + (r.loops.length === 1 ? '' : 's') + ' played. Best loop ' + pct(best) + '%. ' : '') +
-        'You finished at ' + r.bpm + ' BPM' + (r.bpm > r.startBpm ? ', up from ' + r.startBpm : '') + '.</p>' +
+        (l.audio ? 'You played at ' + speed(r.bpm).toLowerCase() : 'You finished at ' + r.bpm + ' BPM') + (r.bpm > r.startBpm ? ', up from ' + r.startBpm : '') + '.</p>' +
         tipHtml + report(r, null) +
         '<p class="muted">' + timingSentence(r) + '</p>';
       var keep = '<button class="btn" data-play="practice" data-bpm="' + r.bpm + '"' + (onePart ? ' data-section="' + r.section + '"' : '') + '>Keep practising' + (onePart ? ' this part' : '') + '</button>';
       actions = onePart
         ? '<button class="btn primary big" data-play="perform" data-bpm="' + r.bpm + '">Play the whole song for stars</button>' + keep
-        : '<button class="btn primary big" data-play="perform" data-bpm="' + r.bpm + '">Play for stars at ' + r.bpm + ' BPM</button>' + keep;
+        : '<button class="btn primary big" data-play="perform" data-bpm="' + r.bpm + '">Play for stars at ' + speed(r.bpm).replace('Full', 'full') + '</button>' + keep;
     } else {
+      var full = l.audio ? '' : ' (' + l.bpm + ' BPM)';
       var head = ['Nearly there', 'You’ve got it', 'Great groove', 'Rock solid'][r.stars];
       var sub = [
         'Try it a little slower, or use Learn slowly to lock in the pattern.',
         'Play it again to tighten it up. 80% earns two stars.',
-        r.capped ? 'Play at full speed (' + l.bpm + ' BPM) to earn the third star.' : 'So close. 92% earns three stars.',
+        r.capped ? 'Play at full speed' + full + ' to earn the third star.' : 'So close. 92% earns three stars.',
         'That’s as good as it gets. Ready for the next one?'
       ][r.stars];
-      if (r.stars === 2 && !r.capped && r.bpm < l.bpm) sub = 'So close. 92% at full speed (' + l.bpm + ' BPM) earns three stars.';
+      if (r.stars === 2 && !r.capped && r.bpm < l.bpm) sub = 'So close. 92% at full speed' + full + ' earns three stars.';
       body = ui.stars(r.stars, 'huge') +
         '<h1>' + head + '</h1>' +
         '<div class="big-number">' + pct(r.acc) + '<span>%</span></div>' +
@@ -151,25 +155,26 @@
         '<div><dt>Extra hits' + (r.gentle ? ' (not counted)' : '') + '</dt><dd>' + r.counts.extra + '</dd></div>' +
         '<div><dt>Best run</dt><dd>' + r.maxCombo + '</dd></div>' +
         '</dl>' +
-        '<p class="muted">' + timingSentence(r) + ' Played at ' + r.bpm + ' BPM.</p>';
-      var faster = Math.min(l.bpm, r.bpm + 5);
+        '<p class="muted">' + timingSentence(r) + ' Played at ' + speed(r.bpm).replace('Full', 'full') + '.</p>';
+      var faster = l.audio ? V.songs.step(l, r.bpm, 1) : Math.min(l.bpm, r.bpm + 5);
       var canNext = nextOpen && r.stars > 0;
       // The first button is the one we'd suggest: fix the tricky part, or move on.
       var lead = weak && r.stars < 3 ? 'part' : canNext ? 'next' : 'again';
       actions =
         (weak ? '<button class="btn' + (lead === 'part' ? ' primary big' : '') + '" data-play="practice" data-section="' + weak.index + '" data-bpm="' + slower + '">Practise this bit: ' + esc(weak.name) + '</button>' : '') +
         (canNext ? '<button class="btn' + (lead === 'next' ? ' primary big' : '') + '" data-next>Next lesson: ' + esc(next.title) + '</button>' : '') +
+        (harder && r.stars >= 2 ? '<button class="btn" data-harder>Next beat: ' + esc(harder.levelName) + '</button>' : '') +
         '<button class="btn' + (lead === 'again' ? ' primary big' : '') + '" data-play="perform" data-bpm="' + r.bpm + '">Play again</button>' +
-        (r.bpm < l.bpm && r.stars >= 2 ? '<button class="btn" data-play="perform" data-bpm="' + faster + '">Try at ' + faster + ' BPM</button>' : '') +
+        (r.bpm < l.bpm && r.stars >= 2 ? '<button class="btn" data-play="perform" data-bpm="' + faster + '">Try at ' + speed(faster).replace('Full', 'full') + '</button>' : '') +
         (r.stars < 2 && !weak ? '<button class="btn" data-play="practice" data-bpm="' + Math.max(l.startBpm - 10, Math.min(r.bpm, l.startBpm)) + '"' +
           (l.song && l.practice != null ? ' data-section="' + l.practice + '"' : '') + '>Practice it</button>' : '');
     }
 
     root.innerHTML = ui.header() +
       '<main class="wrap results" style="--wc:' + l.world.color + '">' +
-      '<p class="muted results-lesson">' + esc(l.title) + '</p>' +
+      '<p class="muted results-lesson">' + esc(l.title) + (l.audio ? ', ' + esc(l.levelName) : '') + '</p>' +
       body +
-      '<div class="actions">' + actions + '<button class="btn ghost" data-back>Back to lesson</button></div>' +
+      '<div class="actions">' + actions + '<button class="btn ghost" data-back>Back to ' + (l.audio ? 'the song' : 'lesson') + '</button></div>' +
       '</main>';
 
     ui.bindGo(root);
@@ -182,6 +187,8 @@
         });
       });
     });
+    var up = V.$('[data-harder]', root);
+    if (up) up.addEventListener('click', function () { App.go('lesson', { id: harder.id }); });
     var n = V.$('[data-next]', root);
     if (n) n.addEventListener('click', function () { App.go('lesson', { id: next.id }); });
     V.$('[data-back]', root).addEventListener('click', function () { App.go('lesson', { id: l.id, section: r.section }); });

@@ -1,0 +1,12 @@
+# Songs stay on the family computer. This site is public, so never commit a recording.
+*.mp3
+*.m4a
+*.m4p
+*.wav
+*.aac
+*.flac
+*.aif
+*.aiff
+*.ogg
+# The drum recordings are free to use (Creative Commons 0) and belong here.
+!sounds/kit/*.mp3

@@ -49,7 +49,7 @@
         limiter.connect(safety);
         safety.connect(c.destination);
         var self = this;
-        ['drums', 'click', 'music'].forEach(function (n) {
+        ['drums', 'click', 'music', 'song'].forEach(function (n) {
           var g = c.createGain();
           g.connect(self.master);
           self.buses[n] = g;
@@ -57,6 +57,7 @@
         this.buses.drums.gain.value = 0.9;
         this.buses.click.gain.value = 0.55;
         this.buses.music.gain.value = 0.34;
+        this.buses.song.gain.value = 1;      // each song sets its own level (see songs.js)
         this.noise = makeNoise(c);
         if (V.store.settings.audioOutput) this.applyOutput();
         this.loadKit();
