@@ -801,6 +801,7 @@
   };
   V.isUnlocked = function (lesson) {
     if (V.store.settings.unlockAll || lesson.index === 0) return true;
+    if (lesson.instrument === 'piano' && V.store.knowsBasics()) return true;
     var prev = courseOf(lesson).lessons[lesson.index - 1];
     var p = V.store.lessonProgress(prev.id);
     if (p && p.stars > 0) return true;

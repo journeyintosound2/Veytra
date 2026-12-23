@@ -91,13 +91,26 @@ The song is kept in that browser on that computer. It is never uploaded, and it 
 
 Keep song files out of this folder. `.gitignore` blocks common audio files as a safety net.
 
+### The piano course
+
+There are 47 short lessons in six levels: **First notes**, **Finding the beat**, **Two hands together**, **Chords for songs**, **Around the keyboard** and **Playing with feel**. Each level ends with a whole song. The chord lessons teach the same shapes that Veytra uses for a person's own songs.
+
+The first time someone picks Piano, Veytra asks whether they've played before.
+
+- **I'm new to this** starts at middle C and opens lessons one at a time.
+- **I know the basics** opens every lesson and starts at Two hands together.
+
+The **I know the basics** switch on the home screen changes this at any time, and each player has their own. Stars are never lost. Playing along with your own songs is open to everyone from the start.
+
+To show less on the falling notes, go to **Piano and settings → Help on the notes** and choose letters only, or nothing.
+
 ### Playing along on the piano
 
 Add a song the same way. After you save the beat, Veytra works out the song's chords from the recording and shows them bar by bar.
 
 **The chords are a draft to check.** Play the song with the chords on top and listen for clashes. Press a bar to change it, or play the right chord on the piano and Veytra fills it in. It can then change every other bar with the same mistake. A dotted outline marks bars it was less sure of.
 
-There are four parts to choose from: **One note**, **Chords**, **Two hands** and **Keep the pulse**.
+There are six parts, easiest first: **One note**, **Chords**, **Two hands**, **Keep the pulse**, **Rolling chords** and **Full groove**.
 
 Its limits: plain major and minor chords only, at most two chords in a bar, and songs with four beats in a bar and a steady tempo. It plays the song's chords, not its melody. In tests on made-up songs with known chords it got about 98% of half-bars right. Real recordings are harder, and their accuracy hasn't been measured.
 
@@ -127,7 +140,7 @@ Lessons live in `js/lessons.js`. Each bar is a drum grid, one character per step
 - `chords` (one per bar) and `style` (`eighths`, `pulse`, `dance`, `half`) drive the backing band. Leave them out for click only.
 - To write a whole song, use `song` instead of `form`. The notes at the top of `js/lessons.js` explain it, and "Your first rock beat" is a worked example.
 
-Piano lessons live in `js/pianolessons.js`, where the notes at the top explain the format: `R: 'C D E:2'` is right hand, C, D, then E held for two beats.
+Piano lessons live in `js/pianolessons.js` (level 1) and `js/pianocourse.js` (levels 2 to 6). In the first, the notes at the top explain the format: `R: 'C D E:2'` is right hand, C, D, then E held for two beats.
 
 All grooves are original or are basic patterns every drummer learns. To keep clear of copyright, don't add lessons that recreate a specific recorded song's drum part or melody.
 
@@ -148,7 +161,8 @@ js/songpages.js       the play-along screens
 js/engine.js          song clock, timing judge, learn/practice/perform modes
 js/highway.js         the falling-note display
 js/chords.js          works out a song's chords from the recording
-js/pianolessons.js    the piano course
+js/pianolessons.js    piano level 1, and how lessons are written
+js/pianocourse.js     piano levels 2 to 6
 js/pianoengine.js     piano timing: held notes, chords, one hand at a time
 js/pianoroll.js       the falling notes over a keyboard
 js/pianosound.js      Veytra's own piano sound
@@ -169,7 +183,6 @@ No build step and no dependencies. Never add commercial songs to this folder: th
 ## Ideas for next steps
 
 - Native iPad wrapper so the kit works on the iPad.
-- A second level of piano lessons.
 - Hit strength (velocity) lessons for accents and dynamics.
 - A lesson editor so kids can write grooves for each other.
 - Practice streaks and a weekly goal.

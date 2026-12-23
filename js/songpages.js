@@ -41,7 +41,7 @@
           '<span class="pad-body"><span class="pad-title">' + V.esc(m.title) + '</span>' +
           '<span class="pad-skill">' + (gone ? 'Add the file again on this computer to play it.' : songStars(m.key) + ' of ' + max + ' stars, ' + clock(m.last)) + '</span></span></button></li>';
       }).join('') + '</ol>'
-        : '<p class="muted small songs-empty">Pick an MP3, M4A or WAV from this computer. The song stays in this browser and is never uploaded.</p>') +
+        : '<p class="muted small songs-empty">Pick an MP3, M4A or WAV from this computer. The song stays in this browser and is never uploaded.' + (piano && !V.store.knowsBasics() ? ' You don’t need any lessons first: the easiest part is one key at a time.' : '') + '</p>') +
       '</section>';
   };
 
@@ -83,7 +83,9 @@
     var levelId = from ? from.levelId : params.level;
     if (!levelId) {
       // Suggest the easiest one this player hasn't earned two stars on.
-      var todo = levels.find(function (x) { var p = V.store.lessonProgress('song-' + key + '-' + x.id); return !p || p.stars < 2; });
+      // A pianist who knows the basics can go past One note.
+      var from1 = piano && V.store.knowsBasics() ? levels.slice(1) : levels;
+      var todo = from1.find(function (x) { var p = V.store.lessonProgress('song-' + key + '-' + x.id); return !p || p.stars < 2; });
       levelId = (todo || levels[levels.length - 1]).id;
     }
     var l = S.lesson(key, levelId);

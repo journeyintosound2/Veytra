@@ -181,6 +181,11 @@
   /* ---------- Home: the lesson map ---------- */
   function nextUp() {
     var all = V.COURSES[V.instrument()].lessons;
+    if (V.instrument() === 'piano' && V.store.knowsBasics()) {
+      // Start further in. The earlier lessons are still there, after everything else.
+      var from = V.pianoBasicsFrom().index;
+      all = all.slice(from).concat(all.slice(0, from));
+    }
     for (var i = 0; i < all.length; i++) {
       var l = all[i];
       var p = V.store.lessonProgress(l.id);
@@ -230,15 +235,18 @@
   Screens.home = function () {
     var p = V.store.active();
     if (!p) return App.go('profiles');
+    if (V.instrument() === 'piano' && !V.store.pianoStart()) return App.go('pianostart');
     var nx = nextUp();
     var nxProg = V.store.lessonProgress(nx.id);
     var piano = V.instrument() === 'piano', course = V.COURSES[V.instrument()];
     var max = course.lessons.length * 3;
     root.innerHTML = header() +
       '<main class="wrap home">' +
-      '<div class="switch" role="group" aria-label="Instrument">' + [['drums', 'Drums'], ['piano', 'Piano']].map(function (x) {
+      '<div class="home-bar"><div class="switch" role="group" aria-label="Instrument">' + [['drums', 'Drums'], ['piano', 'Piano']].map(function (x) {
         return '<button data-instrument="' + x[0] + '" aria-pressed="' + (V.instrument() === x[0]) + '">' + x[1] + '</button>';
       }).join('') + '</div>' +
+      (piano ? '<label class="basics"><input type="checkbox" role="switch" data-basics' + (V.store.knowsBasics() ? ' checked' : '') + '><i aria-hidden="true"></i><span><strong>I know the basics</strong><small>' +
+        (V.store.knowsBasics() ? 'Every lesson is open' : 'Turn on to open every lesson') + '</small></span></label>' : '') + '</div>' +
       '<div class="home-top">' +
       '<section class="hero panel board" style="--wc:' + nx.world.color + '">' +
       '<p class="eyebrow">' + (nxProg && nxProg.plays ? 'Keep going' : 'Up next') + ', ' + esc(p.name) + '</p>' +
@@ -278,6 +286,13 @@
       toast(e.target.checked ? 'Open mode on. Every lesson is unlocked.' : 'Open mode off.');
       App.go('home');
     });
+    var basics = V.$('[data-basics]', root);
+    if (basics) basics.addEventListener('change', function () {
+      V.store.setPianoStart(basics.checked ? 'basics' : 'new');
+      App.go('home');
+      toast(V.store.knowsBasics() ? 'Every lesson is open. You’ll start from ' + V.pianoBasicsFrom().world.title + '.' : 'Lessons now open one at a time. Your stars are safe.');
+      V.$('[data-basics]', root).focus();
+    });
     bindGo(root);
     V.$$('[data-instrument]', root).forEach(function (b) {
       b.addEventListener('click', function () { V.store.setInstrument(b.dataset.instrument); App.go('home'); });
@@ -286,7 +301,7 @@
     V.$$('[data-lesson]', root).forEach(function (b) {
       b.addEventListener('click', function () {
         var l = V.lessonById(b.dataset.lesson);
-        if (!V.isUnlocked(l)) { toast('Earn a star on the lesson before this one to unlock it.'); return; }
+        if (!V.isUnlocked(l)) { toast('Earn a star on the lesson before this one to unlock it.' + (piano ? ' Already know it? Turn on “I know the basics”.' : '')); return; }
         App.go('lesson', { id: l.id });
       });
     });

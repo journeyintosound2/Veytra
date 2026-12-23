@@ -1,18 +1,20 @@
 'use strict';
 /*
- * The piano course. Every tune and exercise here is original, or is a basic five-finger
- * pattern that belongs to everyone.
+ * The piano course: how lessons are written, and level 1. Levels 2 to 6 are in pianocourse.js.
+ * Every tune and exercise here is original, or is a basic five-finger pattern that belongs to everyone.
  *
  * How to write a lesson
  *   patterns: named one-bar pieces. R is the right hand, L is the left. Each is a list of notes:
  *               C          one beat
- *               C:2        held for two beats
+ *               C:2        held for two beats (C:.5 is half a beat)
  *               C+E+G:4    a chord, held for four beats
  *               -          a one-beat rest (-:2 for two beats)
  *             The beats in each hand must add up to one bar. Leave a hand out if it rests all bar.
  *             Hands start in "C position": the right thumb is on middle C (C4), and the left little
  *             finger is on the C below (C3). Fingers are worked out from that. For any other note,
  *             give the octave and finger: A4/5:2.
+ *   place:    moves the hands. { R: 'G4' } puts the right thumb on G4, with one finger on each white
+ *             key up from there. { L: 'G2' } puts the left little finger on G2.
  *   form, song, bpm, startBpm, chords, learn, practice, roles, names, skill, steps, tip:
  *             the same as the drum lessons (see js/lessons.js).
  *   style / feel: the backing. soft | walk | lift.
@@ -34,29 +36,33 @@
   var FIVE = { R: { 60: 1, 62: 2, 64: 3, 65: 4, 67: 5 }, L: { 48: 5, 50: 4, 52: 3, 53: 2, 55: 1 } };
 
   // 'C+E:2' -> { beats: 2, keys: [{ note: 60, finger: 1 }, { note: 64, finger: 3 }] }
-  function readToken(token, hand) {
+  // `place` is where the five fingers are: {MIDI note: finger}.
+  function readToken(token, hand, place) {
     var bits = token.split(':');
     var out = { beats: bits[1] ? +bits[1] : 1, keys: [] };
     if (bits[0] === '-') return out;
     out.keys = bits[0].split('+').map(function (k) {
       var m = /^([A-G])(#|b)?(\d)?(?:\/([1-5]))?$/.exec(k);
       if (!m) throw new Error('Can’t read the note “' + k + '”');
-      var note = 12 * ((m[3] ? +m[3] : hand === 'R' ? 4 : 3) + 1) + STEP[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
-      var finger = m[4] ? +m[4] : FIVE[hand][note];
+      // Without an octave, a letter means the one under the hand.
+      var under = Object.keys(place).map(Number).find(function (n) { return n % 12 === STEP[m[1]]; });
+      var natural = m[3] ? 12 * (+m[3] + 1) + STEP[m[1]] : under;
+      var note = natural + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0);
+      var finger = m[4] ? +m[4] : place[natural];
       if (!finger) throw new Error('No finger for “' + k + '”');
       return { note: note, finger: finger };
     });
     return out;
   }
   // One bar's notes: [{ t (beats from the start of the bar), dur, lane (MIDI number), hand, finger }]
-  V.readBar = function (pat, bpb) {
-    if (pat.notes) return pat.notes;       // a song's chords come ready made (see pianosongs.js)
+  V.readBar = function (pat, bpb, places) {
+    if (pat.notes) return pat.notes;       // a song's chords come ready made (see pianosongs.js), and so do the course's bars once read
     var notes = [];
     ['R', 'L'].forEach(function (hand) {
       if (!pat[hand]) return;
       var t = 0;
       pat[hand].trim().split(/\s+/).forEach(function (token) {
-        var tk = readToken(token, hand);
+        var tk = readToken(token, hand, (places || FIVE)[hand]);
         tk.keys.forEach(function (k) { notes.push({ t: t, dur: tk.beats, lane: k.note, hand: hand, finger: k.finger }); });
         t += tk.beats;
       });
@@ -64,6 +70,25 @@
     });
     return notes;
   };
+
+  // 60, 1 -> 'C4/1', for building bars out of chords
+  V.keyToken = function (note, finger) {
+    return ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'][note % 12] + (Math.floor(note / 12) - 1) + '/' + finger;
+  };
+  // 'G4' -> {67: 1, 69: 2, 71: 3, 72: 4, 74: 5} for the right hand; the left counts down from 5.
+  function fiveFrom(start, hand) {
+    var note = 12 * (+start.slice(-1) + 1) + STEP[start.charAt(0)], out = {};
+    for (var i = 0; i < 5; note++) if (!V.isBlackKey(note)) { out[note] = hand === 'R' ? i + 1 : 5 - i; i++; }
+    return out;
+  }
+  // Reads every bar once, so a mistake in a lesson shows up as soon as the page loads.
+  function readLesson(l) {
+    var p = l.place || {}, places = { R: p.R ? fiveFrom(p.R, 'R') : FIVE.R, L: p.L ? fiveFrom(p.L, 'L') : FIVE.L };
+    Object.keys(l.patterns).forEach(function (k) {
+      try { l.patterns[k] = { notes: V.readBar(l.patterns[k], l.beatsPerBar || 4, places) }; }
+      catch (e) { throw new Error(l.id + ', ' + k + ': ' + e.message); }
+    });
+  }
 
   var WALK = ['C', 'F', 'G', 'C'];
   var worlds = [
@@ -231,7 +256,11 @@
       ]
     }
   ];
-  V.addCourse('piano', worlds);
+  V.addPianoWorlds = function (more) {
+    more.forEach(function (w) { w.lessons.forEach(readLesson); });
+    V.addCourse('piano', (V.COURSES.piano ? V.COURSES.piano.worlds : []).concat(more));
+  };
+  V.addPianoWorlds(worlds);
 
   // Special exercise for "Check my timing" on the piano.
   V.PIANO_CALIBRATION = {

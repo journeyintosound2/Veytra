@@ -243,13 +243,17 @@
       round(c, q.x + pad, Math.max(top, -20), q.w - pad * 2, h, 9);
       c.fill();
       if (good && n.holding) { c.strokeStyle = '#FFFFFF'; c.lineWidth = 3; c.stroke(); }
-      if (!sounding && !n.judged && h > 24) {
+      var help = V.store.settings.noteHelp;
+      if (!sounding && !n.judged && h > 16 && help !== 'none') {
         // Letter and finger sit at the bottom of the block, where it meets the key.
-        var cx = q.x + q.w / 2, size = V.clamp(Math.round(q.w * 0.3), 12, 21), cy = bottom - size * 0.9;
+        var cx = q.x + q.w / 2, size = Math.min(V.clamp(Math.round(q.w * 0.3), 12, 21), h * 0.6);
+        var showFinger = help !== 'letters' && n.finger, room = (bottom - top) / 2.95;   // letter and finger, one above the other
+        if (showFinger && room >= 11) size = Math.min(size, room);
+        var cy = bottom - size * 0.9;
         c.fillStyle = NAVY;
         c.textAlign = 'center';
         c.font = '900 ' + size + 'px ' + FONT;
-        var both = n.finger && h > size * 2.6;
+        var both = showFinger && h > size * 2.6;
         c.fillText(V.noteName(n.lane), cx, cy);
         if (both) {
           var fy = cy - size * 1.35, r = size * 0.62;
@@ -264,7 +268,7 @@
 
     // The fingers to use next, shown on their keys.
     drawFingers: function (c, group, beat) {
-      if (!group || group.t - beat > 4) return;
+      if (!group || group.t - beat > 4 || V.store.settings.noteHelp !== 'full') return;
       var self = this;
       group.notes.forEach(function (n) {
         var q = self.keys[n.lane];

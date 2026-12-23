@@ -1,7 +1,7 @@
 'use strict';
 /*
  * Playing along with your own songs on the piano. A recording doesn't come with its notes, so
- * Veytra drafts the chords from the sound (chords.js) and turns them into piano parts of four
+ * Veytra drafts the chords from the sound (chords.js) and turns them into piano parts of six
  * difficulties. The chord page is where a person checks the draft and puts it right.
  *
  * The chords are kept in this browser beside the song's timing, and go into a backup with it.
@@ -32,6 +32,16 @@
       id: 'pulse', name: 'Keep the pulse', blurb: 'Chords on every count, over a held low note.', instrument: 'piano',
       steps: ['The left hand holds one low note, as before.', 'The right hand plays the chord on every count: 1, 2, 3, 4.', 'Keep the chords light and even, like a steady strum.', 'Start at 70% speed. A steady pulse matters more than a fast one.'],
       tip: 'Bounce gently from the wrist, and let the keys do the lifting.'
+    },
+    {
+      id: 'roll', name: 'Rolling chords', blurb: 'Each chord one key at a time, over a held low note.', instrument: 'piano',
+      steps: ['The left hand holds one low note, as before.', 'The right hand plays each chord low, middle, high, middle, with two notes to every count.', 'Keep your hand in the chord’s shape, and let the fingers take turns.', 'Learn the changes with Two hands first, then come back to this.'],
+      tip: 'Start at 70% speed. Smooth and even sounds better than fast.'
+    },
+    {
+      id: 'groove', name: 'Full groove', blurb: 'Pushed chords over a left hand that rocks on every count.', instrument: 'piano',
+      steps: ['The left hand rocks between two keys, one on every count.', 'The right hand plays on 1, on the “and” after 2, and on 4.', 'Get each hand running on its own first, using the choice above.', 'Put them together at 70% speed.'],
+      tip: 'Let the left hand become automatic. Then you only have to think about the right.'
     }
   ];
 
@@ -58,6 +68,8 @@
     });
     return best;
   };
+  // The left hand's second key when it rocks: the chord's fifth, kept low so the hands never meet.
+  function rockTo(bass) { return bass + (bass > 47 ? -5 : 7); }
   V.chordBass = function (name) { var r = split(name).root; return r <= 4 ? 48 + r : 36 + r; };
 
   function halves(bar) { var h = bar.split('|'); return [h[0], h.length > 1 ? h[1] : h[0]]; }
@@ -73,7 +85,19 @@
     moves(bar).forEach(function (m) {
       if (levelId === 'root') { var n = 60 + split(m.name).root; add(m.t, m.dur, n, 'R', rootFinger[n]); return; }
       var shape = V.chordShape(m.name);
-      if (levelId === 'hands' || levelId === 'pulse') add(m.t, m.dur, V.chordBass(m.name), 'L');
+      var bass = V.chordBass(m.name), b;
+      if (levelId === 'groove') for (b = 0; b < m.dur; b++) add(m.t + b, 1, b % 2 ? rockTo(bass) : bass, 'L');
+      else if (levelId !== 'chords') add(m.t, m.dur, bass, 'L');
+      if (levelId === 'roll') {
+        for (b = 0; b < m.dur * 2; b++) { var i = [0, 1, 2, 1][b % 4]; add(m.t + b / 2, 0.5, shape.keys[i], 'R', shape.fingers[i]); }
+        return;
+      }
+      if (levelId === 'groove') {
+        (m.dur === 4 ? [[0, 1.5], [1.5, 1.5], [3, 1]] : [[0, 1.5], [1.5, 0.5]]).forEach(function (x) {
+          shape.keys.forEach(function (k, j) { add(m.t + x[0], x[1], k, 'R', shape.fingers[j]); });
+        });
+        return;
+      }
       for (var t = 0; t < m.dur; t += levelId === 'pulse' ? 1 : m.dur) {
         shape.keys.forEach(function (k, i) { add(m.t + t, levelId === 'pulse' ? 1 : m.dur, k, 'R', shape.fingers[i]); });
       }
@@ -150,7 +174,7 @@
       world: WORLD, index: NaN, bpm: meta.bpm, startBpm: meta.bpm * S.RATES[0],
       patterns: patterns, names: names, song: song, practice: first,
       learn: order.length ? order.slice(0, 12) : ['rest'],
-      steps: level.steps, tip: level.tip, hands: level.id === 'hands' || level.id === 'pulse'
+      steps: level.steps, tip: level.tip, hands: level.id !== 'root' && level.id !== 'chords'
     };
   };
   // The different chords a song uses, most common first.

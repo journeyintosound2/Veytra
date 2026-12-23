@@ -32,6 +32,7 @@
     pianoSounds: 'auto',   // auto: only for on-screen and computer keys | always
     pianoLatencyMs: 0,     // the piano has its own timing correction
     pianoShift: 0,         // added to every key, for a piano that is set an octave out
+    noteHelp: 'full',      // on the piano's falling notes: full (letters and fingers) | letters | none
     midiKinds: null,       // {device name: 'piano'} once the piano setup has heard from it
     unlockAll: false
   };
@@ -58,6 +59,15 @@
       var p = this.active();
       if (!p) return;
       p.instrument = name === 'piano' ? 'piano' : 'drums';
+      this.saveProfiles();
+    },
+    // Where this player started on the piano: 'new', 'basics', or nothing until they've been asked.
+    pianoStart: function () { var p = this.active(); return (p && p.pianoStart) || null; },
+    knowsBasics: function () { return this.pianoStart() === 'basics'; },
+    setPianoStart: function (from) {
+      var p = this.active();
+      if (!p) return;
+      p.pianoStart = from === 'basics' ? 'basics' : 'new';
       this.saveProfiles();
     },
     addProfile: function (name, color) {
@@ -165,6 +175,7 @@
       this.profiles = data.profiles.map(function (p) {
         var out = { id: p.id, name: String(p.name).slice(0, 16), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#FFD23F', created: +p.created || Date.now() };
         if (p.instrument === 'piano') out.instrument = 'piano';
+        if (p.pianoStart === 'new' || p.pianoStart === 'basics') out.pianoStart = p.pianoStart;
         return out;
       });
       this.progress = data.progress || {};

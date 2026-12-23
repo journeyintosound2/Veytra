@@ -114,4 +114,13 @@ A recording the family owns, with a simple scored beat on top. The recorded drum
 - Four parts are made from the same chords: one note, chords, two hands, keep the pulse. Each chord has one fixed right-hand shape near middle C.
 - Songs and their chords stay in the browser. Never put them in this public folder.
 - Measured: 98% of half bars right on generated songs. Not measured on real recordings. Tested with simulated playing, not yet on a real piano.
-- Ideas: a second level, sevenths, songs in three, following a melody.
+- Ideas: sevenths, songs in three, following a melody.
+
+## The full piano course (23 Dec 2026)
+
+- 47 lessons in six levels. Level 1 is in `js/pianolessons.js`, the rest in `js/pianocourse.js`, which loads after `pianosongs.js` so the chord lessons use `V.chordShape`: the same shapes as a person's own songs.
+- Each player has `pianoStart`: `new`, `basics`, or missing until asked. `basics` opens every piano lesson and starts "Up next" at the level marked `basics: true`. It changes nothing else, so switching back and forth never touches stars.
+- Play-along has two more parts, `roll` and `groove`, so stronger players have somewhere to go. Players who know the basics are first offered Chords instead of One note.
+- `noteHelp` (`full`, `letters`, `none`) sets what is written on the falling notes.
+- Backing chords can change halfway through a bar: `'C|G'`.
+- Checked with simulated playing, not yet with a real beginner. Watch which lessons people get stuck on.

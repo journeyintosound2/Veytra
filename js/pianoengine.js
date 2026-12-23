@@ -164,15 +164,17 @@
   V.pianoBand = function (chart, beat, when, spb) {
     var band = V.band, A = V.audio, bar = chart.bars[Math.floor(beat / chart.beatsPerBar + 1e-6)];
     if (!bar || !bar.chord || !band.ensure()) return;
-    var m = /^([A-G][#b]?)(m?)/.exec(bar.chord), root = ROOTS[m[1]], b = beat - bar.start, whole = chart.beatsPerBar * spb;
-    if (b === 0) {
+    // 'C|G' changes chord halfway through the bar.
+    var both = bar.chord.split('|'), b = beat - bar.start, late = both.length > 1 && b >= 2;
+    var m = /^([A-G][#b]?)(m?)/.exec(both[late ? 1 : 0]), root = ROOTS[m[1]], whole = chart.beatsPerBar * spb / both.length;
+    if (b === 0 || (late && b === 2)) {
       var low = 60 + (root % 12) - (root % 12 > 7 ? 12 : 0);
       band.pad(when, [low, low + (m[2] ? 3 : 4), low + 7], whole * 0.98, 0.026);
       band.bass(when, root, (bar.role === 'end' ? 4 : 1.8) * spb, 0.34);
     }
     if (bar.role === 'end') { if (b === 0) { A.drum('kick', when, 60); A.drum('ride', when, 40); } return; }
     if (bar.feel === 'soft') { if (b % 1 === 0) A.drum('hihat', when, b === 0 ? 34 : 24); return; }
-    if (b === 2) band.bass(when, root, 1.6 * spb, 0.28);
+    if (b === 2 && !late) band.bass(when, root, 1.6 * spb, 0.28);
     if (b === 0 || b === 2) A.drum('kick', when, 58);
     if (b === 1 || b === 3) A.drum('snare', when, bar.feel === 'lift' ? 46 : 30);
     if (b % 1 === 0 || bar.feel === 'lift') A.drum('hihat', when, b % 1 ? 22 : 34);

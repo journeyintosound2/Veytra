@@ -54,7 +54,7 @@
       Object.keys(at).map(Number).sort(function (a, b) { return a - b; }).forEach(function (t) {
         var g = at[t];
         html += '<span class="pb-note" style="--c:' + V.HAND[hand].color + ';grid-column:' + (Math.round(t * 2) + 1) + ' / span ' + Math.round(g[0].dur * 2) + '">' +
-          g.map(function (n) { return V.noteName(n.lane); }).join(' ') + (g.length === 1 && g[0].finger ? '<small>' + g[0].finger + '</small>' : '') + '</span>';
+          g.map(function (n) { return V.noteName(n.lane); }).join(' ') + (g.length === 1 && g[0].finger && g[0].dur >= 1 ? '<small>' + g[0].finger + '</small>' : '') + '</span>';
       });
       html += '</div>';
     });
@@ -132,6 +132,22 @@
     });
   };
 
+  /* ---------- new to the piano, or not? ---------- */
+  Screens.pianostart = function () {
+    var root = document.getElementById('app'), p = V.store.active(), C = V.HAND.R.color, L = V.HAND.L.color;
+    if (!p) return V.app.go('profiles');
+    root.innerHTML = '<main class="wrap profiles board"><h1>Have you played piano before, ' + esc(p.name) + '?</h1>' +
+      '<p class="lede">Either way, you can play along with your own songs straight away. You can change this later on the home screen.</p><div class="pick-instrument">' +
+      '<button data-start="new"><span class="pick-pic">' + keyboardSvg({ lo: 60, hi: 72, marks: { 60: { color: C, label: '1' } }, w: 260, h: 110 }) + '</span><strong>I’m new to this</strong>' +
+      '<span>Start by finding middle C. Lessons open one at a time, and no reading of music is needed.</span></button>' +
+      '<button data-start="basics"><span class="pick-pic">' + keyboardSvg({ lo: 48, hi: 67, marks: { 48: { color: L }, 60: { color: C }, 64: { color: C }, 67: { color: C } }, w: 260, h: 110 }) + '</span><strong>I know the basics</strong>' +
+      '<span>You can find the notes and play a simple tune. Every lesson is open, and you start with both hands.</span></button>' +
+      '</div></main>';
+    V.$$('[data-start]', root).forEach(function (b) {
+      b.addEventListener('click', function () { V.store.setPianoStart(b.dataset.start); V.app.go('home'); });
+    });
+  };
+
   // Lights keys on a picture as they're played.
   function watchKeys(svg, each) {
     return V.input.onKey(function (k) {
@@ -157,6 +173,10 @@
       '<section class="panel timing"><h2>Check my timing</h2><p class="muted">Play middle C along with 16 clicks. Veytra measures any delay from the piano and cable, then corrects for it.</p>' +
       (msg ? '<p class="cal-msg">' + esc(msg) + '</p>' : '') + '<button class="btn" data-cal>Check my timing</button>' +
       '<label class="slider"><span>Timing correction</span><input type="range" name="pianoLatencyMs" min="-80" max="150" value="' + s.pianoLatencyMs + '"><output>' + s.pianoLatencyMs + ' ms</output></label></section>' +
+      '<section class="panel"><h2>Help on the notes</h2><p class="muted">What to show on the falling notes. Take some away as you get more confident.</p>' +
+      '<div class="seg"><div class="seg-opts">' + [['full', 'Letters and fingers'], ['letters', 'Letters'], ['none', 'Nothing']].map(function (x) {
+        return '<label><input type="radio" name="noteHelp" value="' + x[0] + '"' + (s.noteHelp === x[0] ? ' checked' : '') + '><span>' + x[1] + '</span></label>';
+      }).join('') + '</div></div></section>' +
       '<section class="panel"><h2>Piano sound</h2><p class="muted">The piano makes its own sound, so Veytra stays quiet when you play it. Turn this on if you’d rather hear Veytra’s piano, with the real piano’s volume turned down.</p>' +
       '<label class="check"><input type="checkbox" name="pianoSounds"' + (s.pianoSounds === 'always' ? ' checked' : '') + '><span>Play Veytra’s piano sound as well</span></label>' +
       '<p class="muted small">No piano handy? On a computer keyboard, A to K play from middle C up, with the black keys on the row above. Z to M play the octave below.</p></section></div></main>';
@@ -169,6 +189,7 @@
     if (u) u.addEventListener('click', function () { s.pianoShift = 0; V.store.saveSettings(); App.go('piano'); });
     V.$('[data-cal]', root).addEventListener('click', function () { V.audio.ensure(); App.go('play', { mode: 'calibrate', instrument: 'piano', bpm: 90, returnTo: 'piano' }); });
     V.$('input[name=pianoLatencyMs]', root).addEventListener('input', function (e) { s.pianoLatencyMs = +e.target.value; e.target.nextElementSibling.textContent = e.target.value + ' ms'; V.store.saveSettings(); });
+    V.$$('input[name=noteHelp]', root).forEach(function (r) { r.addEventListener('change', function () { s.noteHelp = r.value; V.store.saveSettings(); }); });
     V.$('input[name=pianoSounds]', root).addEventListener('change', function (e) { s.pianoSounds = e.target.checked ? 'always' : 'auto'; V.store.saveSettings(); });
     return function () { offs.forEach(function (f) { f(); }); };
   };
