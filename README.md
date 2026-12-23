@@ -81,6 +81,25 @@ Some lessons are whole songs with named parts (intro, verse, chorus). For those,
 
 Earning one star unlocks the next lesson. **Unlock every lesson** in Settings is there for grown-ups.
 
+### Daily goal, runs, badges and challenges
+
+- The **Today** card shows minutes played against a daily goal. It starts at 5 minutes; change it under **My progress**. Stopping a lesson early still counts, and so does time spent finding notes in Learn slowly.
+- Practising on different days builds a **run**. A day or two off doesn't break it.
+- Three **challenges** are set each week. Nothing is lost if they aren't finished.
+- **Badges** are kept for good. Players who already had stars were given the badges they'd earned.
+
+### Loud and soft
+
+The **Loud and soft** drum lessons and **Soft and loud** piano lessons score how hard you play as well as when. The first time, Veytra asks for five soft notes and five loud ones, because every player and every kit is different. Each player does this once, and can redo it under Kit (or Piano) and settings. On a computer keyboard, hold Shift for loud. On-screen pads are scored for timing only.
+
+### Open and closed hi-hat
+
+Some kits send a different signal when the hi-hat pedal is up, and some don't. **Kit and settings → Check my hi-hat** finds out. If the kit can tell, five **Open the hi-hat** lessons appear at the end of the course. If not, they stay hidden and nothing else changes.
+
+### Jam songs
+
+Six original songs in six styles, with a full band. Each has parts from very easy to hard, for drums and for piano, plus **Free play**, where the band plays and you do what you like.
+
 ### Play along with a song you own
 
 1. On the home screen, under **Play along**, press **Add a song** and pick an MP3, M4A or WAV. Songs bought from the iTunes Store work. Apple Music and Spotify downloads are locked and won't open.
@@ -93,7 +112,7 @@ Keep song files out of this folder. `.gitignore` blocks common audio files as a 
 
 ### The piano course
 
-There are 47 short lessons in six levels: **First notes**, **Finding the beat**, **Two hands together**, **Chords for songs**, **Around the keyboard** and **Playing with feel**. Each level ends with a whole song. The chord lessons teach the same shapes that Veytra uses for a person's own songs.
+There are 51 short lessons in seven levels: **First notes**, **Finding the beat**, **Two hands together**, **Soft and loud**, **Chords for songs**, **Around the keyboard** and **Playing with feel**. Each level ends with a song. The chord lessons teach the same shapes that Veytra uses for a person's own songs.
 
 The first time someone picks Piano, Veytra asks whether they've played before.
 
@@ -112,7 +131,7 @@ Add a song the same way. After you save the beat, Veytra works out the song's ch
 
 There are six parts, easiest first: **One note**, **Chords**, **Two hands**, **Keep the pulse**, **Rolling chords** and **Full groove**.
 
-Its limits: plain major and minor chords only, at most two chords in a bar, and songs with four beats in a bar and a steady tempo. It plays the song's chords, not its melody. In tests on made-up songs with known chords it got about 98% of half-bars right. Real recordings are harder, and their accuracy hasn't been measured.
+Its limits: plain major and minor chords only, at most two chords in a bar, and songs with four beats in a bar and a steady tempo. It plays the song's chords, not its melody. On made-up test songs with known chords it got about 98% of half-bars right. On one bought pop song, checked against published chord charts, it got 76 of 77 bars and 92% of half-bars. It was tuned on that song, so expect more mistakes on others.
 
 The chords stay in the browser with the song's timing, and go into a backup.
 
@@ -135,12 +154,12 @@ Lessons live in `js/lessons.js`. Each bar is a drum grid, one character per step
 ```
 
 - String length sets the grid: 4 = quarter notes, 8 = eighths, 16 = sixteenths, 12 = triplets.
-- `x` hit, `R` / `L` hit with that hand (shown on the note), `o` open hi-hat, `-` rest.
+- `x` hit, `X` loud, `s` soft, `R` / `L` hit with that hand (shown on the note), `o` open hi-hat, `-` rest.
 - Lanes: `hihat`, `crash`, `snare`, `tom1`, `tom2`, `tom3`, `ride`, `kick`.
 - `chords` (one per bar) and `style` (`eighths`, `pulse`, `dance`, `half`) drive the backing band. Leave them out for click only.
 - To write a whole song, use `song` instead of `form`. The notes at the top of `js/lessons.js` explain it, and "Your first rock beat" is a worked example.
 
-Piano lessons live in `js/pianolessons.js` (level 1) and `js/pianocourse.js` (levels 2 to 6). In the first, the notes at the top explain the format: `R: 'C D E:2'` is right hand, C, D, then E held for two beats.
+The jam songs live in `js/jams.js`. Piano lessons live in `js/pianolessons.js` (level 1) and `js/pianocourse.js` (levels 2 to 7). In the first, the notes at the top explain the format: `R: 'C D E:2'` is right hand, C, D, then E held for two beats. `C!` is loud and `C?` is soft.
 
 All grooves are original or are basic patterns every drummer learns. To keep clear of copyright, don't add lessons that recreate a specific recorded song's drum part or melody.
 
@@ -162,12 +181,15 @@ js/engine.js          song clock, timing judge, learn/practice/perform modes
 js/highway.js         the falling-note display
 js/chords.js          works out a song's chords from the recording
 js/pianolessons.js    piano level 1, and how lessons are written
-js/pianocourse.js     piano levels 2 to 6
+js/pianocourse.js     piano levels 2 to 7
 js/pianoengine.js     piano timing: held notes, chords, one hand at a time
 js/pianoroll.js       the falling notes over a keyboard
 js/pianosound.js      Veytra's own piano sound
 js/pianopages.js      choosing an instrument, piano setup and settings
 js/pianosongs.js      piano parts for your songs, and the page for checking chords
+js/jams.js            the six jam songs
+js/touch.js           loud and soft, and the hi-hat check
+js/rewards.js         daily goal, runs, weekly challenges and badges
 js/play.js            the play screen
 js/results.js         the results screen
 js/setup.js           first-time kit setup steps
@@ -183,6 +205,5 @@ No build step and no dependencies. Never add commercial songs to this folder: th
 ## Ideas for next steps
 
 - Native iPad wrapper so the kit works on the iPad.
-- Hit strength (velocity) lessons for accents and dynamics.
 - A lesson editor so kids can write grooves for each other.
-- Practice streaks and a weekly goal.
+- Sevenths and songs in three for play-along piano.

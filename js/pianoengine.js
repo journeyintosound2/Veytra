@@ -32,18 +32,23 @@
     makeChart: function (opts) {
       var hand = this.hand, chart = V.buildPianoChart(this.lesson, opts);
       chart.all = chart.notes;
+      chart.jam = this.lesson.jam;
       if (hand) chart.notes = chart.all.filter(function (n) { return n.hand === hand; });
       chart.autos = hand ? chart.all.filter(function (n) { return n.hand !== hand; }) : [];
       return chart;
     },
     laneOrder: function () { return Object.keys(this.laneAgg).map(Number).sort(function (a, b) { return a - b; }); },
-    backing: function (beat, when, spb) { V.pianoBand(this.chart, beat, when, spb); },
+    backing: function (beat, when, spb) {
+      if (!this.lesson.sound) { V.pianoBand(this.chart, beat, when, spb); return; }
+      V.band.step(this.chart, beat, when, spb);
+      if (this.lesson.jam) V.jams.drummer(this.chart, beat, when);
+    },
 
     addLoop: function () {
       var k = this.loopsBuilt++, off = k * this.loopBeats;
       function copy(n) {
         return {
-          t: n.t + off, dur: n.dur, lane: n.lane, hand: n.hand, finger: n.finger, sec: n.sec,
+          t: n.t + off, dur: n.dur, lane: n.lane, hand: n.hand, finger: n.finger, dyn: n.dyn, sec: n.sec,
           loop: k, judged: null, offset: null, judgedAt: 0, scheduled: false, holding: false, held: null
         };
       }
@@ -61,7 +66,7 @@
 
     // One key going down or coming up: {down, note, vel, t}
     key: function (k) {
-      if (k.down) { this.down[k.note] = true; this.hit({ lane: k.note, vel: k.vel, t: k.t }); }
+      if (k.down) { this.down[k.note] = true; this.hit({ lane: k.note, vel: k.vel, t: k.t, source: k.source, shift: k.shift }); }
       else { delete this.down[k.note]; this.lift(k.note, k.t); }
     },
     hit: function (h) {
@@ -102,7 +107,7 @@
           if (n.scheduled || n.t >= horizon) return;
           n.scheduled = true;
           if (n.t + 0.2 < self.beatAt(performance.now())) return;
-          V.piano.play(n.lane, A.perfToCtx(self.perfAtBeat(n.t)), vel + (n.t % 1 ? 0 : 6), n.dur * spb * 0.96);
+          V.piano.play(n.lane, A.perfToCtx(self.perfAtBeat(n.t)), n.dyn ? (n.dyn === 'loud' ? 118 : 42) : vel + (n.t % 1 ? 0 : 6), n.dur * spb * 0.96);
         });
       }
       if (this.mode === 'listen') play(this.notes, 84);
@@ -122,7 +127,7 @@
         return;
       }
       n.ready = true;
-      this._emit('judge', { note: n, lane: h.lane, grade: 'learn' });
+      this._emit('judge', { note: n, lane: h.lane, grade: 'learn', fix: this.judgeTouch(n, h, null) });
       if (!g.notes.every(function (x) { return x.ready; })) return;
       var self = this, now = performance.now();
       g.notes.forEach(function (x) { x.judged = 'perfect'; x.judgedAt = now; self.count(x, 'perfect'); });
@@ -152,7 +157,7 @@
     chart.notes = [];
     chart.bars.forEach(function (bar, i) {
       V.readBar(lesson.patterns[bar.name], bpb).forEach(function (n) {
-        chart.notes.push({ t: bar.start + n.t, dur: n.dur, lane: n.lane, hand: n.hand, finger: n.finger, sec: bar.sec, bar: i });
+        chart.notes.push({ t: bar.start + n.t, dur: n.dur, lane: n.lane, hand: n.hand, finger: n.finger, dyn: n.dyn || null, sec: bar.sec, bar: i });
       });
     });
     chart.notes.sort(function (a, b) { return (a.t - b.t) || (a.lane - b.lane); });

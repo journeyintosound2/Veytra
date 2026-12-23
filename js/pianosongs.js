@@ -105,6 +105,8 @@
     return notes.sort(function (a, b) { return (a.t - b.t) || (a.lane - b.lane); });
   }
 
+  S.barNotes = barNotes;       // for the jam songs, which already know their chords (see jams.js)
+
   /* ---------- a song as a piano lesson ---------- */
   // Every bar of the song, in order: when it plays, which part it is in, and whether the beat has stopped.
   function bars(meta) {

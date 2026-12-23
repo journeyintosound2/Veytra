@@ -34,6 +34,7 @@
     pianoShift: 0,         // added to every key, for a piano that is set an octave out
     noteHelp: 'full',      // on the piano's falling notes: full (letters and fingers) | letters | none
     midiKinds: null,       // {device name: 'piano'} once the piano setup has heard from it
+    hat: null,             // how this kit says its hi-hat is open: {way: 'note' | 'pedal' | 'none', ...} (see input.js)
     unlockAll: false
   };
 
@@ -43,9 +44,11 @@
     activeId: read('active', null),
     progress: read('progress', {}),
     history: read('history', {}),     // {playerId: [one entry per go, oldest first]}
+    rewards: cleanRewards(read('rewards', {})),   // {playerId: practice log, daily goal, badges ...} (see rewards.js)
     songs: cleanSongs(read('songs', {})),   // play-along songs: titles and timing only, never the recordings (see songs.js)
 
     saveSongs: function () { write('songs', this.songs); },
+    saveRewards: function () { write('rewards', this.rewards); },
     saveSettings: function () { write('settings', this.settings); },
     resetSettings: function () { this.settings = Object.assign({}, DEFAULT_SETTINGS); this.saveSettings(); },
 
@@ -84,7 +87,9 @@
       this.profiles = this.profiles.filter(function (p) { return p.id !== id; });
       delete this.progress[id];
       delete this.history[id];
+      delete this.rewards[id];
       write('history', this.history);
+      this.saveRewards();
       if (this.activeId === id) this.activeId = this.profiles.length ? this.profiles[0].id : null;
       this.saveProfiles();
       write('progress', this.progress);
@@ -98,7 +103,7 @@
       var all = this.progress[profileId || this.activeId] || {};
       // Course stars only. Songs have their own, shown on each song.
       return Object.keys(all).reduce(function (s, k) {
-        if (k.indexOf('song-') === 0) return s;
+        if (k.indexOf('song-') === 0 || k.indexOf('jam-') === 0) return s;
         if (instrument && (k.indexOf('piano-') === 0) !== (instrument === 'piano')) return s;
         return s + (all[k].stars || 0);
       }, 0);
@@ -119,26 +124,52 @@
       }
       all[lessonId] = cur;
       write('progress', this.progress);
-      this.addHistory({
+      var entry = {
         t: Date.now(), lesson: lessonId, mode: r.mode, section: r.section == null ? null : r.section,
-        bpm: r.bpm, acc: r.mode === 'learn' ? null : Math.round(r.acc * 1000) / 1000,
+        bpm: r.bpm, acc: r.mode === 'learn' || r.mode === 'free' ? null : Math.round(r.acc * 1000) / 1000,
         stars: r.mode === 'perform' ? r.stars : 0, secs: Math.round(r.seconds || 0)
-      });
+      };
+      // Only written when there is something to say, to keep the history small.
+      if (cur.stars > prevStars) entry.gain = cur.stars - prevStars;
+      if (r.maxCombo >= 10) entry.run = r.maxCombo;
+      if (r.loops && r.loops.length) entry.loops = r.loops.length;
+      this.addHistory(entry);
       return { progress: cur, newStars: cur.stars - prevStars };
     },
 
     /* ---------- practice history ---------- */
     addHistory: function (entry) {
       if (!this.activeId) return;
+      this.rewardsFor();      // a first practice log is built from the history, so make it before adding to that
       var list = this.history[this.activeId] || (this.history[this.activeId] = []);
       list.push(entry);
       if (list.length > HISTORY_MAX) list.splice(0, list.length - HISTORY_MAX);
       write('history', this.history);
+      this.addPractice(entry.secs);
+    },
+    // Time spent playing, added up for each day. It is kept apart from the history, which only holds
+    // the latest goes, so the count of days practised never shrinks.
+    rewardsFor: function (profileId) {
+      var id = profileId || this.activeId;
+      if (!id) return newRewards();
+      if (!this.rewards[id]) {
+        // A player from before the daily goal: work the log out from the history they have.
+        var fresh = this.rewards[id] = newRewards();
+        (this.history[id] || []).forEach(function (e) { var k = isoDay(new Date(e.t)); fresh.log[k] = (fresh.log[k] || 0) + (e.secs || 0); });
+        fresh.isNew = true;
+      }
+      return this.rewards[id];
+    },
+    addPractice: function (secs) {
+      if (!this.activeId || !(secs > 0)) return;
+      var log = this.rewardsFor().log, k = isoDay(new Date());
+      log[k] = Math.round((log[k] || 0) + secs);
+      this.saveRewards();
     },
     historyFor: function (profileId) { return this.history[profileId || this.activeId] || []; },
     // Minutes practised on each of the last n days, oldest first. Each item: {date, mins, goes}.
     days: function (n, profileId) {
-      var out = [], byDay = {};
+      var out = [], byDay = {}, log = this.rewardsFor(profileId).log;
       this.historyFor(profileId).forEach(function (e) {
         var k = dayKey(new Date(e.t));
         var d = byDay[k] || (byDay[k] = { secs: 0, goes: 0 });
@@ -148,8 +179,8 @@
       var today = new Date();
       for (var i = n - 1; i >= 0; i--) {
         var d2 = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
-        var got = byDay[dayKey(d2)];
-        out.push({ date: d2, mins: got ? Math.max(1, Math.round(got.secs / 60)) : 0, goes: got ? got.goes : 0 });
+        var got = byDay[dayKey(d2)], secs = Math.max(got ? got.secs : 0, log[isoDay(d2)] || 0);
+        out.push({ date: d2, mins: got || secs ? Math.max(1, Math.round(secs / 60)) : 0, goes: got ? got.goes : secs ? 1 : 0 });
       }
       return out;
     },
@@ -159,7 +190,7 @@
       return {
         app: 'veytra', format: 1, exported: new Date().toISOString(),
         profiles: this.profiles, active: this.activeId, progress: this.progress,
-        history: this.history, songs: this.songs, settings: this.settings
+        history: this.history, rewards: this.rewards, songs: this.songs, settings: this.settings
       };
     },
     // Checks a backup file's contents. Returns a short description, or null if it isn't a Veytra backup.
@@ -180,6 +211,7 @@
       });
       this.progress = data.progress || {};
       this.history = (data.history && typeof data.history === 'object') ? data.history : {};
+      this.rewards = cleanRewards(data.rewards);
       // Songs set up on this computer are kept; the backup's timing wins where both have the same song.
       this.songs = Object.assign({}, this.songs, cleanSongs(data.songs));
       this.settings = Object.assign({}, DEFAULT_SETTINGS, (data.settings && typeof data.settings === 'object') ? data.settings : {});
@@ -187,6 +219,7 @@
       this.saveProfiles();
       this.saveSettings();
       this.saveSongs();
+      this.saveRewards();
       write('progress', this.progress);
       write('history', this.history);
       return true;
@@ -230,7 +263,38 @@
     return out;
   }
 
+  // log: {'2026-12-23': seconds played}. badges and weekly: {id: when it was earned}.
+  // touch: how hard this player hits when playing softly and loudly, {drums: {soft, loud}, piano: ...}.
+  function newRewards() { return { goal: 5, log: {}, badges: {}, weekly: {}, goalDay: '', touch: {} }; }
+  function cleanRewards(all) {
+    var out = {};
+    function times(from, ok) {
+      var got = {};
+      Object.keys(from && typeof from === 'object' ? from : {}).slice(-1000).forEach(function (k) { if (ok.test(k) && +from[k] > 0) got[k] = +from[k]; });
+      return got;
+    }
+    Object.keys(all && typeof all === 'object' ? all : {}).forEach(function (id) {
+      var r = all[id], c = newRewards();
+      if (!r || typeof r !== 'object') return;
+      c.goal = [3, 5, 10, 15, 20].indexOf(+r.goal) >= 0 ? +r.goal : 5;
+      c.log = times(r.log, /^\d{4}-\d\d-\d\d$/);
+      c.badges = times(r.badges, /^[a-z0-9-]{1,40}$/);
+      c.weekly = times(r.weekly, /^\d{4}-\d\d-\d\d [a-z]{1,20}$/);
+      c.goalDay = /^\d{4}-\d\d-\d\d$/.test(r.goalDay) ? r.goalDay : '';
+      if (r.isNew === true) c.isNew = true;
+      ['drums', 'piano'].forEach(function (k) {
+        var t = r.touch && r.touch[k];
+        if (t && +t.soft >= 0 && +t.loud > 0) c.touch[k] = { soft: V.clamp(+t.soft, 0, 127), loud: V.clamp(+t.loud, 1, 127) };
+      });
+      out[id] = c;
+    });
+    return out;
+  }
+
   var HISTORY_MAX = 600;
+  function two(n) { return ('0' + n).slice(-2); }
+  function isoDay(d) { return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()); }
+  store.isoDay = isoDay;
   function dayKey(d) { return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
 
   // Keep at least one valid active player if profiles exist.

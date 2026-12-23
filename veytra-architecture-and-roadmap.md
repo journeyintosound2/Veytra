@@ -113,7 +113,9 @@ A recording the family owns, with a simple scored beat on top. The recorded drum
 - Play-along needs notes, and a recording has none, so `chords.js` drafts major and minor chords per half bar in a worker, and the chord page is where a person corrects them. Stored on the song as `chords` (one per bar: `C`, `C|F` or `-`), `chordGrid`, `chordCheck`, `songKey` and `cents`. If the beat is moved, the chords no longer match the grid and are worked out again.
 - Four parts are made from the same chords: one note, chords, two hands, keep the pulse. Each chord has one fixed right-hand shape near middle C.
 - Songs and their chords stay in the browser. Never put them in this public folder.
-- Measured: 98% of half bars right on generated songs. Not measured on real recordings. Tested with simulated playing, not yet on a real piano.
+- `chords.js`: tones above 420 Hz count less (singing), pitches present all through the song are taken out of the bass (kick drums), and bars that repeat 8 or 16 half bars apart support each other.
+- Measured: about 98% of half bars right on generated songs kept out of the tuning. On one real recording, scored against published charts, 76 of 77 bars and 92% of half bars; the finder was tuned on it, so other songs will do less well.
+- `V.piano.warm(notes)` makes the piano sounds one at a time while a lesson or song page is open, so pressing Play doesn't stall an older computer. Tested with simulated playing, not yet on a real piano.
 - Ideas: sevenths, songs in three, following a melody.
 
 ## The full piano course (23 Dec 2026)
@@ -124,3 +126,15 @@ A recording the family owns, with a simple scored beat on top. The recorded drum
 - `noteHelp` (`full`, `letters`, `none`) sets what is written on the falling notes.
 - Backing chords can change halfway through a bar: `'C|G'`.
 - Checked with simulated playing, not yet with a real beginner. Watch which lessons people get stuck on.
+
+## The polished release (23 Dec 2026)
+
+- **Rewards** (`js/rewards.js`, key `veytra.rewards`): per player, `{goal, log: {day: seconds}, badges, weekly, goalDay, touch}`. The log is built from the old practice history the first time. A run survives two rest days. Challenges are picked from the week, so everyone gets the same three. Rewards are in backups; older backups still restore.
+- **Loud and soft** (`js/touch.js`): each player's soft and loud levels are measured once and the line is drawn between them. Notes carry `dyn` (`loud` or `soft`). A note at the right time but the wrong strength loses 40% of its points. When there is no way to tell (on-screen pads, or a kit that sends one strength), strength is not scored.
+- **Hi-hat check** (`js/touch.js`, `settings.hat`): `{way: 'note', open, closed}`, `{way: 'pedal', ...}` or `{way: 'none'}`. Map my kit also fills it in. The `open-hats` world has `needs: 'hat'`; `V.worldOpen` hides it, and `V.courseLessons` is the list to use for counts and "next".
+- **Band** (`js/band.js`): lessons and songs with `sound` use a named style (rock, pop, reggae, disco, ballad, synth) with plucked-string guitar, organ and bells worked out ahead in `V.band.prepare`. Lessons without `sound` use the earlier band.
+- **Jam songs** (`js/jams.js`): six original songs. Lesson ids are `jam-<song>-<level>`, and their stars are counted apart from the course. The `free` level uses the engine's `free` mode: nothing is judged.
+- **Screens**: lesson groups fold, and only the current one starts open; the lesson page marks one suggested step (Listen, then Learn slowly, Practice, Play for stars); results put the buttons straight under the score, and the numbers behind **All the numbers**. `V.ui.modeCards` draws the four ways to play for lessons and for a person's own songs.
+- **Course sizes**: drums 43 lessons in 6 levels, plus 5 when the hi-hat check passes. Piano 51 in 7 levels. All earlier ids are kept.
+- **Updates**: `sw.js` now always asks the server whether a file has changed, so an update can't mix old and new files. Cache is `veytra-v17`.
+- Checked with simulated playing only: every lesson and jam level in every mode, the old data and backup, offline use, and a processor slowed four times. Not yet tried on the real kit or piano: how hard "soft" and "loud" are, what the Turbo's pedal sends, and the balance of the band by ear.

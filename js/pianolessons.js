@@ -9,6 +9,7 @@
  *               C:2        held for two beats (C:.5 is half a beat)
  *               C+E+G:4    a chord, held for four beats
  *               -          a one-beat rest (-:2 for two beats)
+ *               C! or C?   play it loudly, or softly (C!:2 for two beats). How hard it is played is scored.
  *             The beats in each hand must add up to one bar. Leave a hand out if it rests all bar.
  *             Hands start in "C position": the right thumb is on middle C (C4), and the left little
  *             finger is on the C below (C3). Fingers are worked out from that. For any other note,
@@ -38,8 +39,9 @@
   // 'C+E:2' -> { beats: 2, keys: [{ note: 60, finger: 1 }, { note: 64, finger: 3 }] }
   // `place` is where the five fingers are: {MIDI note: finger}.
   function readToken(token, hand, place) {
-    var bits = token.split(':');
-    var out = { beats: bits[1] ? +bits[1] : 1, keys: [] };
+    var bits = token.split(':'), dyn = /[!?]$/.exec(bits[0]);
+    var out = { beats: bits[1] ? +bits[1] : 1, keys: [], dyn: dyn ? (dyn[0] === '!' ? 'loud' : 'soft') : null };
+    if (dyn) bits[0] = bits[0].slice(0, -1);
     if (bits[0] === '-') return out;
     out.keys = bits[0].split('+').map(function (k) {
       var m = /^([A-G])(#|b)?(\d)?(?:\/([1-5]))?$/.exec(k);
@@ -63,7 +65,7 @@
       var t = 0;
       pat[hand].trim().split(/\s+/).forEach(function (token) {
         var tk = readToken(token, hand, (places || FIVE)[hand]);
-        tk.keys.forEach(function (k) { notes.push({ t: t, dur: tk.beats, lane: k.note, hand: hand, finger: k.finger }); });
+        tk.keys.forEach(function (k) { notes.push({ t: t, dur: tk.beats, lane: k.note, hand: hand, finger: k.finger, dyn: tk.dyn }); });
         t += tk.beats;
       });
       if (Math.abs(t - bpb) > 1e-6) throw new Error('Bar “' + pat[hand] + '” has ' + t + ' beats');

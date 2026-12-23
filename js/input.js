@@ -104,27 +104,35 @@
 
     // One piano key. A key that is already down is ignored: with two voices layered, some
     // keyboards send every key twice.
-    emitKey: function (down, note, vel, t, source) {
+    emitKey: function (down, note, vel, t, source, shift) {
       if (!!this.held[note] === down) return;
       if (down) this.held[note] = true; else delete this.held[note];
       this.lastSource = source;
-      keys.emit({ down: down, note: note, vel: vel, t: t, source: source });
+      keys.emit({ down: down, note: note, vel: vel, t: t, source: source, shift: !!shift });
     },
     liftAll: function () {
       var self = this, now = performance.now();
       Object.keys(this.held).forEach(function (n) { self.emitKey(false, +n, 0, now, 'lift'); });
     },
 
-    // Is this hi-hat hit an open one? Only the note number decides for now. The pedal
-    // position is recorded and shown on the Your kit page, but not used until we have
-    // seen which way round this kit sends it.
+    // Is this hi-hat hit an open one? The hi-hat check (touch.js) finds out how this kit says so:
+    //   {way: 'note', open: [note numbers]}            the open hi-hat has notes of its own
+    //   {way: 'pedal', at: 64, openAbove: true}        one shared note, and the pedal's position decides
+    //   {way: 'none'}                                  open and closed sound the same to Veytra
+    // Until it has been run, the usual note numbers are the best guess.
     isOpenHat: function (lane, note) {
-      return lane === 'hihat' && !!OPEN_HAT_NOTES[note];
+      if (lane !== 'hihat') return false;
+      var hat = V.store.settings.hat;
+      if (!hat || !hat.way) return !!OPEN_HAT_NOTES[note];
+      if (hat.way === 'note') return (hat.open || []).indexOf(note) >= 0;
+      if (hat.way === 'pedal') return this.pedalPos != null && (this.pedalPos > hat.at) === !!hat.openAbove;
+      return false;
     },
 
-    emitHit: function (lane, vel, t, source, note) {
+    // shift: the Shift key was held on a computer keyboard, which stands in for a loud hit or an open hi-hat.
+    emitHit: function (lane, vel, t, source, note, shift) {
       this.lastSource = source;
-      hits.emit({ lane: lane, vel: vel, t: t, source: source, note: note, open: this.isOpenHat(lane, note) });
+      hits.emit({ lane: lane, vel: vel, t: t, source: source, note: note, shift: !!shift, open: source === 'keys' ? lane === 'hihat' && !!shift : this.isOpenHat(lane, note) });
     },
 
     // name: the device it came from. Left out by the native bridge, which only ever has one.
@@ -226,7 +234,7 @@
   };
   function pianoKey(e, down) {
     var note = PIANO_KEYS[e.code];
-    if (note != null) input.emitKey(down, note, 84, e.timeStamp || performance.now(), 'keys');
+    if (note != null) input.emitKey(down, note, e.shiftKey ? 120 : 84, e.timeStamp || performance.now(), 'keys', e.shiftKey);
   }
   window.addEventListener('keyup', function (e) { if (input.mode === 'piano') pianoKey(e, false); });
   window.addEventListener('blur', function () { if (input.lastSource === 'keys') input.liftAll(); });
@@ -242,6 +250,6 @@
     var screen = document.body.dataset.screen;
     if (screen === 'play' || screen === 'kit') e.preventDefault();
     else if (lane === 'kick') return; // let Space work normally on menus
-    input.emitHit(lane, 100, e.timeStamp || performance.now(), 'keys', null);
+    input.emitHit(lane, e.shiftKey ? 124 : 92, e.timeStamp || performance.now(), 'keys', null, e.shiftKey);
   });
 })(window.V);

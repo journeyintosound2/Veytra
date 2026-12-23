@@ -36,8 +36,12 @@
     return out;
   };
 
+  // Free play: two octaves around middle C.
+  V.PIANO_FREE = [];
+  for (var f = 48; f <= 72; f++) V.PIANO_FREE.push(f);
+
   function PianoRoll(canvas, session) {
-    this.range = V.pianoRange(session.mode === 'calibrate' ? [60] : V.pianoKeys(session.lesson));
+    this.range = V.pianoRange(session.mode === 'calibrate' ? [60] : session.mode === 'free' ? V.PIANO_FREE : V.pianoKeys(session.lesson));
     this.pressed = {};       // keys the player is holding now
     this.holding = {};       // {pointer: key} for fingers on the on-screen keyboard
     V.Highway.call(this, canvas, session);
@@ -137,6 +141,9 @@
         wrong: ['That’s ' + V.noteName(ev.lane), G.miss.color]
       }[ev.grade];
       if (!m || !this.keys[ev.lane]) return;
+      if (ev.fix) m = V.FIX[ev.fix];
+      // The timing check only measures. A new player is still finding the beat, so nothing is called a miss.
+      if (this.session.mode === 'calibrate' && ev.grade === 'miss') return;
       this.popups = this.popups.filter(function (p) { return p.lane !== ev.lane; });
       this.popups.push({ lane: ev.lane, text: m[0], color: m[1], t0: now });
       if (this.popups.length > 14) this.popups.shift();
@@ -221,6 +228,7 @@
       this.drawStreak(c, this.x0 + this.hwW - 8);
       this.drawCountIn(c, beat);
       if (waiting) this.drawPrompt(c, group.notes);
+      if (s.mode === 'free' && beat >= 0) this.drawChordName(c, beat);
       this.drawBanner(c, now);
     },
 
@@ -241,7 +249,18 @@
       c.globalAlpha = n.judged === 'miss' ? 0.45 : auto ? 0.35 : 1;
       c.fillStyle = fill;
       round(c, q.x + pad, Math.max(top, -20), q.w - pad * 2, h, 9);
-      c.fill();
+      if (n.dyn === 'soft' && n.judged !== 'miss') {
+        // Soft notes are see-through with an outline, and loud ones have a thick bright edge.
+        c.globalAlpha *= 0.42; c.fill(); c.globalAlpha /= 0.42;
+        c.strokeStyle = col; c.lineWidth = 2.5; c.stroke();
+      } else c.fill();
+      if (n.dyn === 'loud' && n.judged !== 'miss') { c.strokeStyle = '#FFFFFF'; c.lineWidth = 4; c.stroke(); }
+      if (n.dyn && !sounding && !n.judged && top > 4 && h > 52) {
+        c.font = '800 12px ' + FONT;
+        c.textAlign = 'center';
+        c.fillStyle = n.dyn === 'loud' ? NAVY : '#FFFFFF';
+        c.fillText(n.dyn === 'loud' ? 'LOUD' : 'soft', q.x + q.w / 2, top + 13);
+      }
       if (good && n.holding) { c.strokeStyle = '#FFFFFF'; c.lineWidth = 3; c.stroke(); }
       var help = V.store.settings.noteHelp;
       if (!sounding && !n.judged && h > 16 && help !== 'none') {
@@ -250,7 +269,8 @@
         var showFinger = help !== 'letters' && n.finger, room = (bottom - top) / 2.95;   // letter and finger, one above the other
         if (showFinger && room >= 11) size = Math.min(size, room);
         var cy = bottom - size * 0.9;
-        c.fillStyle = NAVY;
+        var faint = n.dyn === 'soft';      // light letters on a see-through note
+        c.fillStyle = faint ? '#FFFFFF' : NAVY;
         c.textAlign = 'center';
         c.font = '900 ' + size + 'px ' + FONT;
         var both = showFinger && h > size * 2.6;
@@ -258,7 +278,7 @@
         if (both) {
           var fy = cy - size * 1.35, r = size * 0.62;
           c.beginPath(); c.arc(cx, fy, r, 0, Math.PI * 2); c.fill();
-          c.fillStyle = '#FFFFFF';
+          c.fillStyle = faint ? NAVY : '#FFFFFF';
           c.font = '800 ' + Math.round(size * 0.78) + 'px ' + FONT;
           c.fillText(String(n.finger), cx, fy + 1);
         }
@@ -319,11 +339,36 @@
       c.globalAlpha = 1;
     },
 
+    // Free play: the chord the band is on, the one coming next, and a dot on the keys that belong to it.
+    drawChordName: function (c, beat) {
+      var bars = this.session.chart.bars, i = Math.min(bars.length - 1, Math.floor(beat / this.session.bpb)), now = bars[i].chord, next = bars[i + 1] && bars[i + 1].chord, self = this;
+      if (!now) return;
+      var y = this.hitY * 0.42;
+      c.textAlign = 'center';
+      c.fillStyle = '#C3CFF5';
+      c.font = '700 16px ' + FONT;
+      c.fillText('The band is playing', this.w / 2, y - 62);
+      c.fillStyle = '#FFFFFF';
+      c.font = '900 72px ' + FONT;
+      c.fillText(V.chordText(now, false), this.w / 2, y);
+      c.fillStyle = GOLD;
+      c.font = '700 18px ' + FONT;
+      if (next && next !== now) c.fillText('Next: ' + V.chordText(next, true), this.w / 2, y + 60);
+      var tones = V.chordShape(now).keys.map(function (k) { return k % 12; });
+      Object.keys(this.keys).forEach(function (k) {
+        var q = self.keys[k];
+        if (tones.indexOf(+k % 12) < 0) return;
+        c.fillStyle = V.HAND.R.color;
+        c.beginPath(); c.arc(q.x + q.w / 2, self.hitY + self.keyH * (q.black ? 0.42 : 0.62), Math.min(9, q.w * 0.25), 0, Math.PI * 2); c.fill();
+      });
+    },
+
     // Learn slowly: "Play E with your right middle finger", or "Play C, E and G together".
     drawPrompt: function (c, notes) {
       var names = notes.map(function (n) { return V.noteName(n.lane); }), n = notes[0];
       var msg = notes.length > 1 ? 'Play ' + names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] + ' together'
         : 'Play ' + names[0] + (n.finger ? ' with your ' + V.fingerName(n.hand, n.finger) : ' with your ' + V.HAND[n.hand].word + ' hand');
+      if (n.dyn) msg += n.dyn === 'loud' ? ', loudly' : ', softly';
       c.font = '700 ' + (this.w > 600 ? 22 : 17) + 'px ' + FONT;
       c.textAlign = 'center';
       var pw = c.measureText(msg).width + 44, y = this.h * 0.2;

@@ -12,6 +12,10 @@
   var BODY = '"Inter", ui-sans-serif, system-ui, sans-serif';
   var HEAD = '#FFFFFF', MUTED = '#C3CFF5', GOLD = '#FBBF24', MISSED = '#4A5FA8';
 
+  // What to change about a note that landed in time but was played the wrong way.
+  var FIX = { softer: ['Softer', '#7DD3FC'], louder: ['Louder', '#FFA347'], open: ['Open: foot up', '#FFD23F'], close: ['Closed: foot down', '#FFD23F'] };
+  V.FIX = FIX;
+
   function Highway(canvas, session) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
@@ -53,7 +57,7 @@
       this.hitY = this.h - below;
       this.topY = 0;
       this.noteH = V.clamp(Math.round(this.laneW * 0.24), 16, 26);
-      this.meter = below >= 84 && this.session.mode !== 'learn' && this.session.mode !== 'listen';
+      this.meter = below >= 84 && ['learn', 'listen', 'free'].indexOf(this.session.mode) < 0;
       this.build();
     },
 
@@ -80,7 +84,7 @@
       var pad = glow + 4;
       this.pad = pad;
 
-      function gem(lane, color, w, h, lit) {
+      function gem(lane, color, w, h, lit, dyn) {
         return self.picture(w + pad * 2, h + pad * 2, function (c) {
           var cx = pad + w / 2, cy = pad + h / 2;
           if (lit && glow) { c.shadowColor = color; c.shadowBlur = glow; }
@@ -90,9 +94,24 @@
           g.addColorStop(1, lit ? mix(color, '#081538', 0.3) : color);
           c.fillStyle = g;
           noteShape(c, lane, cx, cy, w, h);
+          if (dyn === 'soft') {
+            c.shadowBlur = 0;
+            c.fillStyle = hexA(color, 0.35);
+            c.fill();
+            c.strokeStyle = color;
+            c.lineWidth = 2;
+            noteShape(c, lane, cx, cy, w - 2, h - 2);
+            c.stroke();
+            return;
+          }
           c.fill();
           c.shadowBlur = 0;
-          if (lit) {
+          if (dyn === 'loud') {
+            c.strokeStyle = '#FFFFFF';
+            c.lineWidth = 3;
+            noteShape(c, lane, cx, cy, w - 3, h - 3);
+            c.stroke();
+          } else if (lit) {
             c.fillStyle = 'rgba(255,255,255,0.38)';
             noteShape(c, lane, cx, cy - h * 0.2, w * 0.62, h * 0.26);
             c.fill();
@@ -109,6 +128,9 @@
       self.lanes.forEach(function (lane) {
         self.notePic[lane] = gem(lane, V.LANE[lane].color, lw * 0.76, nh, true);
         self.missPic[lane] = gem(lane, MISSED, lw * 0.76, nh, false);
+        // Loud notes are bigger with a bright edge. Soft ones are small and see-through.
+        self.notePic[lane + 'loud'] = gem(lane, V.LANE[lane].color, lw * 0.92, Math.round(nh * 1.4), true, 'loud');
+        self.notePic[lane + 'soft'] = gem(lane, V.LANE[lane].color, lw * 0.5, Math.round(nh * 0.72), true, 'soft');
       });
       function bar(color, lit) {
         return self.picture(hwW + pad * 2, 14 + pad * 2, function (c) {
@@ -219,7 +241,8 @@
         learn: { text: 'Yes', color: '#B8F35A', size: 0.85 },
         wrong: { text: 'Not that one', color: G.miss.color, size: 0.7 }
       }[ev.grade];
-      if (!m) return;
+      if (!m || (this.session.mode === 'calibrate' && ev.grade === 'miss')) return;      // the timing check only measures
+      if (ev.fix) m = { text: FIX[ev.fix][0], color: FIX[ev.fix][1], size: 0.85 };
       // One word per lane at a time, so feedback never piles up.
       this.popups = this.popups.filter(function (p) { return p.lane !== ev.lane; });
       this.popups.push({ lane: ev.lane, text: m.text, color: m.color, size: m.size, t0: now });
@@ -307,6 +330,25 @@
       }
       c.globalAlpha = 1;
 
+      // Free play has no notes, so say where the song is instead.
+      if (s.mode === 'free' && beat >= 0) {
+        var part = s.sectionAt(beat), after = s.sections[part + 1];
+        c.fillStyle = 'rgba(8,16,48,0.82)';
+        roundRect(c, w / 2 - 150, hitY * 0.36 - 42, 300, 134, 22);
+        c.fill();
+        c.textAlign = 'center';
+        c.fillStyle = '#FFFFFF';
+        c.font = '900 44px ' + DISPLAY;
+        c.fillText(s.sections[part].name, w / 2, hitY * 0.36);
+        c.font = '700 17px ' + BODY;
+        c.fillStyle = '#C3CFF5';
+        c.fillText('Play whatever you like', w / 2, hitY * 0.36 + 42);
+        if (after && after.start - beat <= s.bpb * 2) {
+          c.fillStyle = GOLD;
+          c.fillText(after.name + ' in ' + Math.ceil(after.start - beat), w / 2, hitY * 0.36 + 72);
+        }
+      }
+
       // Where each part of the song begins
       if (s.sections.length > 1) {
         var loop0 = s.loops ? Math.max(0, Math.floor(beat / s.loopBeats)) : 0;
@@ -386,13 +428,22 @@
         if (y2 < -20) break;
         if (y2 > h + 20) continue;
         var nx = this.laneX(n.lane) + lw / 2;
-        c.globalAlpha = n.judged === 'miss' ? this.missAlpha(y2) : fadeIn(y2);
-        var np = n.judged === 'miss' ? this.missPic[n.lane] : this.notePic[n.lane];
+        c.globalAlpha = n.judged === 'miss' ? this.missAlpha(y2) : fadeIn(y2) * this.pastAlpha(y2);
+        var np = n.judged === 'miss' ? this.missPic[n.lane] : this.notePic[n.lane + (n.dyn || '')];
         c.drawImage(np.cv, nx - np.w / 2, y2 - np.h / 2, np.w, np.h);
         if (n.open) {
-          c.strokeStyle = HEAD;
-          c.lineWidth = 2;
-          c.beginPath(); c.arc(nx, y2 - nh / 2 - 10, 6, 0, Math.PI * 2); c.stroke();
+          // An open hi-hat is drawn as one: two halves with a gap, and the word.
+          c.fillStyle = '#081538';
+          c.fillRect(nx - lw * 0.39, y2 - 2.5, lw * 0.78, 5);
+          c.font = '800 12px ' + BODY;
+          c.textAlign = 'center';
+          c.fillStyle = HEAD;
+          c.fillText('OPEN', nx, y2 - nh / 2 - 9);
+        } else if (n.dyn && !n.judged) {
+          c.font = '800 ' + (n.dyn === 'loud' ? 13 : 11) + 'px ' + BODY;
+          c.textAlign = 'center';
+          c.fillStyle = n.dyn === 'loud' ? '#0A1B45' : HEAD;
+          c.fillText(n.dyn === 'loud' ? 'LOUD' : 'soft', nx, n.dyn === 'loud' ? y2 + 1 : y2 - nh / 2 - 7);
         }
         if (n.stick) {
           c.fillStyle = '#0A1B45';
@@ -444,11 +495,14 @@
         c.font = '700 ' + Math.round(16 * p.size + (lw > 80 ? 4 : 0)) + 'px ' + DISPLAY;
         c.textAlign = 'center';
         var py = hitY - 40 - a * 24 - (p.lane === 'kick' ? 28 : 0);
-        c.lineWidth = 4;
-        c.strokeStyle = 'rgba(6,15,44,0.85)';
-        c.strokeText(p.text, px, py);
+        // On a dark pill, so it can be read when it's on top of the next note.
+        var half = c.measureText(p.text).width / 2 + 11;
+        px = V.clamp(px, half + 2, w - half - 2);
+        c.fillStyle = 'rgba(6,15,44,0.86)';
+        roundRect(c, px - half, py - 15, half * 2, 30, 15);
+        c.fill();
         c.fillStyle = p.color;
-        c.fillText(p.text, px, py);
+        c.fillText(p.text, px, py + 1);
       });
       c.globalAlpha = 1;
 
@@ -475,7 +529,9 @@
       // Learn-mode prompt
       if (s.mode === 'learn' && s.paused && group) {
         var want = group.notes.filter(function (x) { return !x.judged; }).map(function (x) { return x.lane; });
-        var msg = 'Hit the ' + V.laneList(want);
+        var first = group.notes.filter(function (x) { return !x.judged; })[0];
+        var msg = 'Hit the ' + V.laneList(want) + (first.dyn === 'loud' ? ', nice and loud' : first.dyn === 'soft' ? ', softly' : '');
+        if (first.hat) msg += first.hat === 'open' ? ', with your foot off the pedal' : ', with the pedal down';
         c.font = '700 ' + (w > 600 ? 22 : 18) + 'px ' + DISPLAY;
         c.textAlign = 'center';
         var pw = c.measureText(msg).width + 40, ph = w > 600 ? 52 : 44, ty = h * 0.3;
@@ -543,6 +599,8 @@
       }
     },
 
+    // A note nobody hit fades quickly below the line, so it never covers the drum's name.
+    pastAlpha: function (y) { return y <= this.hitY ? 1 : Math.max(0, 1 - (y - this.hitY) / 30); },
     // Missed notes fade out as they slide past the line.
     missAlpha: function (y) {
       return Math.max(0, 0.5 * (1 - Math.max(0, y - this.hitY) / 26));

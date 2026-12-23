@@ -10,6 +10,7 @@
 
   // Lesson patterns are drum-grid strings, one character per step:
   //   x = hit   R / L = hit with right / left hand   o = open hi-hat   - = rest
+  //   X = a loud hit   s = a soft one (both are scored for how hard they are played)
   // The string length sets the grid: 4 = quarters, 8 = eighths, 16 = sixteenths, 12 = triplets.
   //
   // A lesson is laid out one of two ways:
@@ -22,6 +23,7 @@
     opts = opts || {};
     var bpb = lesson.beatsPerBar || 4;
     var roles = lesson.roles || {};
+    var hats = !!(lesson.hats || (lesson.world && lesson.world.needs === 'hat'));    // does open or closed count?
     var layout;
     if (opts.form) {
       layout = [{ name: '', bars: opts.form, chords: null, feel: null, index: null }];
@@ -54,6 +56,8 @@
               lane: lane,
               stick: (ch === 'R' || ch === 'L') ? ch : null,
               open: ch === 'o',
+              dyn: ch === 'X' ? 'loud' : ch === 's' ? 'soft' : null,
+              hat: hats && lane === 'hihat' ? (ch === 'o' ? 'open' : 'closed') : null,
               sec: si,
               bar: bars.length
             });
@@ -63,6 +67,7 @@
           start: beat, name: name, steps: steps, sec: si, n: bi, of: sec.bars.length,
           chord: sec.chords && sec.chords.length ? sec.chords[bi % sec.chords.length] : null,
           feel: sec.feel || null,
+          sound: lesson.sound || null,
           role: roles[name] || null,
           melody: sec.melody ? sec.melody[bi % sec.melody.length] : null
         });
@@ -79,9 +84,14 @@
     return { notes: notes, bars: bars, sections: sections, totalBeats: beat, beatsPerBar: bpb };
   };
 
+  // How much of a note's points depend on playing it as loud, or as open, as it asks.
+  var TOUCH_SHARE = 0.4;
+  var WORTH = { perfect: 1, good: 0.75, ok: 0.4 };
+
   var STRICT = { relaxed: 1.4, normal: 1, strict: 0.75 };
 
-  // dropped: points lost by letting go of a long note early (piano only).
+  // dropped: points lost for something other than timing: too loud or too soft, the wrong kind of
+  // hi-hat, or letting go of a long note early on the piano.
   function tally() { return { perfect: 0, good: 0, ok: 0, miss: 0, extra: 0, dropped: 0, offSum: 0, offN: 0 }; }
 
   function Session(opts) {
@@ -118,6 +128,7 @@
     this.combo = 0;
     this.maxCombo = 0;
     this.wrong = 0;
+    this.touchAgg = { loud: [0, 0], soft: [0, 0], open: [0, 0], closed: [0, 0] };    // [right, out of]
     this.laneAgg = {};
     this.secAgg = this.sections.map(tally);
     this.addLoop();
@@ -140,6 +151,7 @@
 
     var used = {};
     this.chart.notes.forEach(function (n) { used[n.lane] = true; });
+    if (this.mode === 'free') V.LANES.forEach(function (l) { used[l] = true; });      // the whole kit, to do as you like
     this.usedLanes = used;
 
     // Play-along songs: the recording, lined up with the notes.
@@ -165,7 +177,7 @@
       var self = this;
       this.chart.notes.forEach(function (n) {
         self.notes.push({
-          t: n.t + off, lane: n.lane, stick: n.stick, open: n.open, sec: n.sec,
+          t: n.t + off, lane: n.lane, stick: n.stick, open: n.open, dyn: n.dyn, hat: n.hat, sec: n.sec,
           loop: k, judged: null, offset: null, judgedAt: 0, scheduled: false
         });
       });
@@ -199,6 +211,7 @@
 
     start: function () {
       V.audio.ensure();
+      V.band.prepare(this.chart);
       this.basePerf = performance.now() + 120;
       this.running = true;
       this._emit('start');
@@ -329,7 +342,7 @@
       var s = V.store.settings;
       var horizon = this.beatAt(now + 150);
       var mspb = this.msPerBeat();
-      var musicMode = this.mode === 'perform' || this.mode === 'practice' || this.mode === 'listen';
+      var musicMode = this.mode === 'perform' || this.mode === 'practice' || this.mode === 'listen' || this.mode === 'free';
       while (this.schedBeat < horizon) {
         var b = this.schedBeat;
         var when = A.perfToCtx(this.perfAtBeat(b));
@@ -361,6 +374,7 @@
         // A little light and shade, so the demo sounds like a drummer and not a machine.
         var onBeat = Math.abs(n.t - Math.round(n.t)) < 1e-6;
         var vel = V.LANE[n.lane].cymbal ? (onBeat ? 100 : 74) : (n.lane === 'kick' ? 112 : 106);
+        if (n.dyn) vel = n.dyn === 'loud' ? 124 : 48;
         A.drum(n.lane, A.perfToCtx(this.perfAtBeat(n.t)), vel, n.open);
       }
     },
@@ -369,7 +383,7 @@
     // Returns the note that was hit, if any.
     hit: function (h) {
       if (!this.running || this.done || this.held) return;
-      if (this.mode === 'listen') return;
+      if (this.mode === 'listen' || this.mode === 'free') return;
       if (this.mode === 'learn') return this.learnHit(h);
       var t = h.t - this.latency;
       var beat = this.beatAt(t);
@@ -392,7 +406,7 @@
         this.offsets.push(bestD);
         this.combo++;
         this.maxCombo = Math.max(this.maxCombo, this.combo);
-        this._emit('judge', { note: best, lane: h.lane, grade: grade, offset: bestD });
+        this._emit('judge', { note: best, lane: h.lane, grade: grade, offset: bestD, fix: this.judgeTouch(best, h, grade) });
         return best;
       } else {
         var loop = this.loops ? Math.floor(Math.max(0, beat) / this.loopBeats) : 0;
@@ -402,6 +416,29 @@
         if (sec) sec.extra++;
         this._emit('judge', { lane: h.lane, grade: 'extra' });
       }
+    },
+
+    // Was the note as loud, or as open, as it asked for? Returns what to change, if anything:
+    // 'softer', 'louder', 'open' or 'close'.
+    judgeTouch: function (n, h, grade) {
+      var fix = null;
+      if (n.dyn) {
+        var loud = V.touch.isLoud(h, this.lesson.instrument);
+        if (loud !== null) {
+          var right = loud === (n.dyn === 'loud');
+          this.touchAgg[n.dyn][1]++;
+          if (right) this.touchAgg[n.dyn][0]++; else fix = loud ? 'softer' : 'louder';
+        }
+      }
+      if (n.hat && V.touch.hearsHat(h)) {
+        this.touchAgg[n.hat][1]++;
+        if (!!h.open === (n.hat === 'open')) this.touchAgg[n.hat][0]++; else fix = n.hat === 'open' ? 'open' : 'close';
+      }
+      if (fix && grade) {
+        var lost = TOUCH_SHARE * WORTH[grade];
+        [this.loopAgg[n.loop], this.laneAgg[n.lane], this.secAgg[n.sec]].forEach(function (a) { if (a) a.dropped += lost; });
+      }
+      return fix;
     },
 
     learnHit: function (h) {
@@ -415,7 +452,7 @@
         n.judged = 'perfect';
         n.judgedAt = performance.now();
         this.count(n, 'perfect');
-        this._emit('judge', { note: n, lane: h.lane, grade: 'learn' });
+        this._emit('judge', { note: n, lane: h.lane, grade: 'learn', fix: this.judgeTouch(n, h, null) });
         if (g.notes.every(function (x) { return x.judged; }) && this.paused) {
           this.basePerf = performance.now();
           this.paused = false;
@@ -467,7 +504,7 @@
         mode: this.mode, lessonId: this.lesson.id, bpm: this.bpm, startBpm: this.startBpm,
         acc: acc, stars: stars, capped: capped, counts: c, total: total, gentle: gentle,
         maxCombo: this.maxCombo, meanOffset: mean, medianOffset: median, hitsTimed: sorted.length,
-        wrong: this.wrong, loops: this.loopResults.slice(),
+        touch: this.touchAgg, wrong: this.wrong, loops: this.loopResults.slice(),
         section: this.section, lanes: lanes, sections: sections
       };
     }

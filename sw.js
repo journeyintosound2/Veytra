@@ -1,6 +1,6 @@
 /* Offline support: keeps Veytra working without internet once it has loaded.
    Bump VERSION whenever you change any file so devices pick up the update. */
-var VERSION = 'veytra-v14';
+var VERSION = 'veytra-v17';
 // The drum recordings rarely change, so they keep their own cache and aren't downloaded again on every update.
 var SOUNDS = 'veytra-sounds-v1';
 var SHELL = [
@@ -8,6 +8,7 @@ var SHELL = [
   'js/core.js', 'js/storage.js', 'js/input.js', 'js/audio.js',
   'js/band.js', 'js/lessons.js', 'js/songs.js', 'js/beat.js', 'js/songpages.js', 'js/engine.js', 'js/highway.js', 'js/play.js', 'js/results.js', 'js/setup.js', 'js/progress.js', 'js/app.js',
   'js/pianolessons.js', 'js/pianosound.js', 'js/pianoengine.js', 'js/pianoroll.js', 'js/pianopages.js', 'js/pianosongs.js', 'js/pianocourse.js', 'js/chords.js',
+  'js/touch.js', 'js/jams.js', 'js/rewards.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'fonts/inter-latin-wght-normal.woff2'
 ];
@@ -21,7 +22,7 @@ var KIT = [
 
 self.addEventListener('install', function (e) {
   e.waitUntil(Promise.all([
-    caches.open(VERSION).then(function (c) { return c.addAll(SHELL); }),
+    caches.open(VERSION).then(function (c) { return c.addAll(SHELL.map(function (u) { return new Request(u, { cache: 'reload' }); })); }),
     // If a recording fails to download, the app still installs and that drum is synthesised instead.
     caches.open(SOUNDS).then(function (c) {
       return Promise.all(KIT.map(function (u) {
@@ -55,9 +56,12 @@ self.addEventListener('fetch', function (e) {
     }));
     return;
   }
-  e.respondWith(fetch(req).then(function (res) {
-    var copy = res.clone();
-    caches.open(VERSION).then(function (c) { c.put(req, copy); });
+  // Always ask the server whether a file has changed, so an update never mixes old files with new ones.
+  e.respondWith(fetch(req.mode === 'navigate' ? req : new Request(req, { cache: 'no-cache' })).then(function (res) {
+    if (res.ok) {
+      var copy = res.clone();
+      caches.open(VERSION).then(function (c) { c.put(req, copy); });
+    }
     return res;
   }).catch(function () {
     return caches.match(req).then(function (hit) { return hit || caches.match('index.html'); });

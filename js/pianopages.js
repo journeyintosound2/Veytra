@@ -86,20 +86,24 @@
     return h && (mode === 'learn' || mode === 'practice') ? h.value || null : null;
   }
 
-  function connectionHtml() {
-    var I = V.input;
+  // The setup steps keep their own help open or shut, so they ask for this without it.
+  function connectionHtml(noHelp) {
+    var I = V.input, kit = I.devices && I.devices[0];
     if (I.state === 'unsupported') {
       return '<p><strong>This browser can’t hear a USB piano.</strong></p><p class="muted">Safari and iPads don’t support it. Open Veytra in Chrome or Edge on a Mac or Windows computer. You can still play with the on-screen keys here.</p>';
     }
-    if (I.state === 'denied') return '<p><strong>MIDI access was blocked.</strong></p><p class="muted">Allow MIDI devices for this site in the browser’s site settings, then press Connect piano again.</p>';
+    if (I.state === 'denied') return '<p><strong>MIDI access was blocked.</strong></p><p class="muted">The browser remembers that choice. Select the icon just left of the web address, open the site settings, set MIDI devices to Allow, then reload this page.</p>';
     if (I.hasPiano()) return '<p><strong>Connected.</strong> Veytra can hear:</p><ul class="devices">' + I.pianos.map(function (d) { return '<li>' + esc(d) + '</li>'; }).join('') + '</ul>';
-    if (I.state === 'ready') return '<p><strong>No piano found.</strong></p>' + helpHtml(true);
-    return '<p>Connect the piano to this computer with a USB cable and switch it on.</p>';
+    if (I.state === 'ready') {
+      return '<p><strong>No piano found yet.</strong>' + (kit ? ' Veytra can hear ' + esc(kit) + ', but that looks like a drum kit.' : '') +
+        '</p><p class="muted">Leave this page open. As soon as the computer sees the piano, it shows up here by itself.</p>' + (noHelp ? '' : helpHtml(true));
+    }
+    return noHelp ? '' : '<p>Connect the piano to this computer with a USB cable and switch it on.</p>';
   }
   function helpHtml(open) {
     return '<details class="piano-help"' + (open ? ' open' : '') + '><summary>The piano isn’t showing up</summary><ul>' +
-      '<li>If another music app already hears this piano on this computer, the cable and driver are fine. Close that app, then press Connect piano again.</li>' +
-      '<li>Use the piano’s square TO HOST socket, not the flat USB one. Plug straight into the computer, not through a hub.</li>' +
+      '<li>If another music app already hears this piano on this computer, the cable and driver should be fine. Close that app, then come back here.</li>' +
+      '<li>Use the piano’s square TO HOST socket, not the flat USB one. Plug straight into the computer, not through a hub. Some USB cables only carry power, so try another if you have one.</li>' +
       '<li>Some older pianos need the maker’s USB-MIDI driver. For a Yamaha on a Mac, that is <a href="' + DRIVER + '" target="_blank" rel="noopener">Yamaha’s USB-MIDI driver</a>. Windows has its own version on the same site.</li>' +
       '<li>On a Yamaha DGX, PC Mode must not be set to PC1, because that stops the keys being sent. Hold DEMO for a second and choose OFF.</li></ul></details>';
   }
@@ -173,6 +177,7 @@
       '<section class="panel timing"><h2>Check my timing</h2><p class="muted">Play middle C along with 16 clicks. Veytra measures any delay from the piano and cable, then corrects for it.</p>' +
       (msg ? '<p class="cal-msg">' + esc(msg) + '</p>' : '') + '<button class="btn" data-cal>Check my timing</button>' +
       '<label class="slider"><span>Timing correction</span><input type="range" name="pianoLatencyMs" min="-80" max="150" value="' + s.pianoLatencyMs + '"><output>' + s.pianoLatencyMs + ' ms</output></label></section>' +
+      '<section class="panel"><h2>Soft and loud</h2><p class="muted">' + (V.touch.known('piano') ? 'Veytra knows how softly and how loudly this player plays.' : 'For lessons that score how strongly you play. Each player does this once.') + '</p><button class="btn" data-touch>' + (V.touch.known('piano') ? 'Do it again' : 'Show my soft and loud') + '</button></section>' +
       '<section class="panel"><h2>Help on the notes</h2><p class="muted">What to show on the falling notes. Take some away as you get more confident.</p>' +
       '<div class="seg"><div class="seg-opts">' + [['full', 'Letters and fingers'], ['letters', 'Letters'], ['none', 'Nothing']].map(function (x) {
         return '<label><input type="radio" name="noteHelp" value="' + x[0] + '"' + (s.noteHelp === x[0] ? ' checked' : '') + '><span>' + x[1] + '</span></label>';
@@ -186,6 +191,7 @@
     offs.push(V.input.onStatus(function () { V.$('.conn', root).innerHTML = connectionHtml(); }));
     var c = V.$('[data-connect]', root), u = V.$('[data-unshift]', root);
     if (c) c.addEventListener('click', function () { V.input.connectMidi(); });
+    V.$('[data-touch]', root).addEventListener('click', function () { App.go('touch', { instrument: 'piano', back: { screen: 'piano' } }); });
     if (u) u.addEventListener('click', function () { s.pianoShift = 0; V.store.saveSettings(); App.go('piano'); });
     V.$('[data-cal]', root).addEventListener('click', function () { V.audio.ensure(); App.go('play', { mode: 'calibrate', instrument: 'piano', bpm: 90, returnTo: 'piano' }); });
     V.$('input[name=pianoLatencyMs]', root).addEventListener('input', function (e) { s.pianoLatencyMs = +e.target.value; e.target.nextElementSibling.textContent = e.target.value + ' ms'; V.store.saveSettings(); });
@@ -200,14 +206,19 @@
     var step = V.clamp((params && params.step) || 1, 1, 3), msg = step === 3 ? ui.applyCalibration(params && params.calibration, 'piano') : '';
     var found = false, lastC = null, body;
     function done() { s.pianoSetupDone = true; V.store.saveSettings(); App.go('home'); }
-    if (step === 1) {
-      body = '<h2>Connect your piano</h2><ol class="steps"><li>With the piano switched off, run a USB cable from its TO HOST socket to this computer.</li><li>Switch the piano on.</li>' +
-        '<li>Press Connect piano. If the browser asks to use MIDI devices, choose Allow.</li></ol><div class="conn setup-status">' + connectionHtml() + '</div>' +
+    if (step === 1 && !V.input.midiSupported) {
+      body = '<h2>Connect your piano</h2>' + connectionHtml() + '<div class="row"><button class="btn primary" data-done>Carry on with the on-screen keys</button></div>';
+    } else if (step === 1) {
+      body = '<h2>Connect your piano</h2><ol class="steps"><li>Close any other music app. With the piano switched off, run a USB cable from its TO HOST socket to this computer.</li><li>Switch the piano on.</li>' +
+        '<li>Press Connect piano. If the browser asks to use MIDI devices, choose Allow.</li></ol><div class="conn setup-status" aria-live="polite">' + connectionHtml(true) + '</div>' +
         '<div class="row"><button class="btn" data-connect>Connect piano</button><button class="btn primary" data-next' + (V.input.hasPiano() ? '' : ' disabled') + '>Next: find middle C</button></div>' + helpHtml(false);
     } else if (step === 2) {
       body = '<h2>Find middle C</h2><p class="muted">Look for the two black keys nearest the middle of the piano. Middle C is the white key just to their left. Press it.</p>' +
         '<div class="piano-fig"><div class="whole">' + keyboardSvg({ lo: 21, hi: 108, marks: { 60: { color: '#F59E0B' } }, w: 720, h: 90, alt: 'The whole piano with middle C coloured in' }) + '</div></div>' +
-        '<p class="readout" aria-live="polite">Waiting for a key</p><div class="row"><button class="btn primary" data-next disabled>Next: check the timing</button><button class="btn ghost" data-shift hidden>This is my middle C</button></div>';
+        '<p class="readout" aria-live="polite">Waiting for a key</p><div class="no-key" hidden><p><strong>Pressed a key and nothing happened?</strong></p><ul>' +
+        '<li>Close any other music app, then try the key again.</li>' +
+        '<li>On a Yamaha DGX, hold DEMO for a second and set PC Mode to OFF. PC1 stops the keys being sent.</li>' +
+        '<li>Switch the piano off, wait a few seconds, then switch it back on.</li></ul></div><div class="row"><button class="btn primary" data-next disabled>Next: check the timing</button><button class="btn ghost" data-shift hidden>This is my middle C</button></div>';
     } else {
       body = '<h2>Check the timing</h2><p class="muted">Every setup has a tiny delay between pressing a key and the computer hearing it. Play middle C along with 16 clicks, and Veytra corrects for it.</p>' +
         (msg ? '<p class="cal-msg">' + esc(msg) + '</p>' : '') + '<div class="row"><button class="btn' + (msg ? '' : ' primary') + '" data-cal>' + (msg ? 'Check it again' : 'Check my timing') + '</button>' +
@@ -221,13 +232,36 @@
     var prev = V.$('[data-prev]', root), next = V.$('[data-next]', root);
     if (prev) prev.addEventListener('click', function () { App.go('pianosetup', { step: step - 1 }); });
     if (next) next.addEventListener('click', function () { App.go('pianosetup', { step: step + 1 }); });
-    if (step === 1) {
-      var refresh = function () { V.$('.setup-status', root).innerHTML = connectionHtml(); next.disabled = !V.input.hasPiano(); };
+    if (step === 1 && !next) {
+      V.$('[data-done]', root).addEventListener('click', done);
+    } else if (step === 1) {
+      var connect = V.$('[data-connect]', root), help = V.$('.piano-help', root);
+      var refresh = function () {
+        var here = V.input.hasPiano(), looked = V.input.state === 'ready';
+        V.$('.setup-status', root).innerHTML = connectionHtml(true);
+        next.disabled = !here;
+        connect.textContent = looked ? 'Check again' : 'Connect piano';
+        connect.classList.toggle('primary', !here);
+        next.classList.toggle('primary', here);
+        help.hidden = here;
+        if (looked && !here) help.open = true;
+      };
+      refresh();
       offs.push(V.input.onStatus(refresh));
-      V.$('[data-connect]', root).addEventListener('click', function () { V.input.connectMidi().then(refresh); });
+      connect.addEventListener('click', function () {
+        var again = V.input.state === 'ready';
+        V.input.connectMidi().then(function () {
+          refresh();
+          if (again && !V.input.hasPiano()) ui.toast('Still no piano. Try the steps in the list.');
+        });
+      });
     } else if (step === 2) {
-      var out = V.$('.readout', root), shift = V.$('[data-shift]', root);
+      var out = V.$('.readout', root), shift = V.$('[data-shift]', root), quiet = V.$('.no-key', root);
+      var wait = setTimeout(function () { quiet.hidden = false; }, 12000);
+      offs.push(function () { clearTimeout(wait); });
       offs.push(watchKeys(V.$('.piano-svg', root), function (k) {
+        clearTimeout(wait);
+        quiet.hidden = true;
         if (found) return;
         if (k.note === 60) {
           found = true;

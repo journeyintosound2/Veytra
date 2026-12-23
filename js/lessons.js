@@ -7,6 +7,7 @@
  *   patterns: named one-bar grids. Each lane string is one bar long:
  *             4 characters = quarter notes, 8 = eighths, 16 = sixteenths.
  *             x = hit, R/L = hit with that hand, o = open hi-hat, - = rest.
+ *             X = a loud hit, s = a soft one. Both are scored for how hard they are played.
  *             Spaces are ignored, so 'x-x- x-x-' is fine.
  *   form:     the order the bars are played in.
  *   bpm:      full speed (needed for the third star). startBpm: where practice starts.
@@ -19,10 +20,13 @@
  *             Sections that share a key ('verse') are the same part played again.
  *   learn:    the bar order for Learn slowly, so it covers each new bar without the repeats.
  *   practice: which section Practice loops unless the player picks another.
+ *   sound:    the band's style for this song: rock | pop | reggae | disco | ballad | synth (see band.js).
  *   roles:    what a bar is for. fill = the band drops out and leaves room; end = the last hit.
  *
  * names:    optional plain names for the patterns, shown on the lesson page.
  * skill:    a few words naming the one new thing the lesson teaches.
+ * needs: 'hat' on a world means it only shows once the kit is known to tell an open hi-hat from a
+ *           closed one (see touch.js), and that open and closed are scored.
  * gentle: true on a world or a lesson means extra hits don't take points off.
  */
 (function (V) {
@@ -52,6 +56,14 @@
     [74, 0, 0, 79, 0, 74, 0, 0],
     [76, 0, 79, 0, 84, 0, 79, 0],
     [76, 0, 0, 0, 72, 0, 0, 0]
+  ];
+  var STORM_TUNE = [
+    [74, 0, 0, 79, 0, 0, 78, 0], [74, 0, 0, 0, 69, 0, 0, 0], [71, 0, 0, 76, 0, 0, 74, 0], [72, 0, 0, 0, 0, 0, 0, 0],
+    [74, 0, 0, 79, 0, 0, 78, 0], [81, 0, 0, 0, 78, 0, 0, 0], [79, 0, 0, 76, 0, 0, 72, 0], [76, 0, 0, 0, 0, 0, 0, 0]
+  ];
+  var SPLASH_TUNE = [
+    [77, 0, 0, 77, 0, 76, 77, 0], [79, 0, 0, 79, 0, 77, 74, 0], [76, 0, 0, 72, 0, 0, 0, 0], [76, 0, 77, 0, 76, 0, 72, 0],
+    [77, 0, 0, 77, 0, 76, 77, 0], [79, 0, 0, 83, 0, 0, 79, 0], [84, 0, 0, 79, 0, 0, 76, 0], [79, 0, 0, 0, 0, 0, 0, 0]
   ];
   var THUNDER_CHORDS = ['C', 'D', 'Em', 'Em', 'C', 'D', 'G', 'D'];
   var THUNDER_TUNE = [
@@ -221,7 +233,7 @@
           chords: ['G', 'Em', 'C', 'D']
         },
         {
-          id: 'kit-parade', title: 'Kit parade', bpm: 80, startBpm: 55,
+          id: 'kit-parade', title: 'Kit parade', sound: 'pop', bpm: 80, startBpm: 55,
           skill: 'Your first whole song',
           steps: [
             'This song uses everything from this level, and nothing new.',
@@ -348,7 +360,7 @@
           chords: ['Am', 'F', 'C', 'G']
         },
         {
-          id: 'rock-beat', title: 'Your first rock beat', bpm: 85, startBpm: 60,
+          id: 'rock-beat', title: 'Your first rock beat', sound: 'rock', bpm: 85, startBpm: 60,
           skill: 'A whole song with the rock beat',
           steps: [
             'A whole song with a full rock beat. It starts with the hi-hat, then your left hand joins in on the snare.',
@@ -474,7 +486,7 @@
           chords: ['Em', 'C', 'G', 'D']
         },
         {
-          id: 'backbeat-boulevard', title: 'Backbeat boulevard', bpm: 90, startBpm: 65,
+          id: 'backbeat-boulevard', title: 'Backbeat boulevard', sound: 'pop', bpm: 90, startBpm: 65,
           skill: 'A song with two beats and two cymbals',
           steps: [
             'The intro builds up: hi-hat alone, then the rock beat, then a fill.',
@@ -505,6 +517,115 @@
           learn: ['hats', 'groove', 'fill', 'crash', 'xk', 'rideCrash', 'ride', 'end'],
           practice: 1,
           roles: { fill: 'fill', end: 'end' }
+        }
+      ]
+    },
+    {
+      id: 'dynamics', title: 'Loud and soft', color: '#F97316', gentle: true,
+      blurb: 'How hard you hit matters as much as when. Learn to whisper, shout, and lean on one note.',
+      lessons: [
+        {
+          id: 'loud-soft', title: 'Whisper and shout', bpm: 75, startBpm: 60,
+          skill: 'Two loud, two soft',
+          steps: [
+            'Big notes marked LOUD are strong hits. Small see-through ones are soft.',
+            'For a loud hit, start with the tip of the stick up by your shoulder.',
+            'For a soft hit, start with it just above the drum, and let it drop.',
+            'Play two loud, then two soft. Keep the count exactly the same.'
+          ],
+          tip: 'The height of the stick does the work. Squeezing harder only makes your arm tired.',
+          patterns: { A: { snare: 'XXss' }, B: { snare: 'ssXX' } },
+          names: { A: 'Loud, loud, soft, soft', B: 'Soft, soft, loud, loud' },
+          form: ['A', 'A', 'A', 'A', 'B', 'B', 'B', 'B'],
+          chords: ['G', 'G', 'C', 'D'], style: 'half'
+        },
+        {
+          id: 'lean-on-one', title: 'Lean on the one', bpm: 70, startBpm: 50,
+          skill: 'One loud note, then three soft',
+          steps: [
+            'Count “1 and 2 and”. The first of every four hits is loud.',
+            'Swap hands every time: right, left, right, left. The loud one is always your right.',
+            'After a loud hit, stop the stick low, so it’s ready for the soft ones.',
+            'A loud note among soft ones is called an accent.'
+          ],
+          tip: 'Say “PINE-ap-ple-pie”, with a big PINE.',
+          patterns: { A: { snare: 'XsssXsss' } },
+          names: { A: 'Accent on 1 and 3' },
+          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
+          chords: ['Em', 'C', 'G', 'D'], style: 'half'
+        },
+        {
+          id: 'moving-accent', title: 'Catch the accent', bpm: 68, startBpm: 48,
+          skill: 'Accents that move around',
+          steps: [
+            'It’s the same steady hits as before, but the loud ones move.',
+            'Bar one: loud on 1 and 3.',
+            'Bar two: loud on 2 and 4.',
+            'Your hands never stop or speed up. Only the size of the hit changes.'
+          ],
+          tip: 'Look one bar ahead for the big notes, so your stick is already high when they arrive.',
+          patterns: { A: { snare: 'XsssXsss' }, B: { snare: 'ssXsssXs' } },
+          names: { A: 'Loud on 1 and 3', B: 'Loud on 2 and 4' },
+          form: ['A', 'B', 'A', 'B', 'A', 'B', 'A', 'B'],
+          chords: ['Am', 'F', 'C', 'G'], style: 'half'
+        },
+        {
+          id: 'light-hats', title: 'Light on the hats', bpm: 75, startBpm: 55,
+          skill: 'Soft hi-hat, loud snare',
+          steps: [
+            'This is the rock beat you know, but now the hi-hat is quiet and the snare is strong.',
+            'Tap the hi-hat with just your fingers and wrist.',
+            'On 2 and 4, let the left hand drop from higher up.',
+            'The two hands are doing different jobs at the same moment. That’s the tricky bit.'
+          ],
+          tip: 'This one change makes a beginner sound like a drummer. Most people play the hi-hat far too loud.',
+          patterns: { hands: { hihat: 'ssssssss', snare: '--X---X-' }, A: { hihat: 'ssssssss', snare: '--X---X-', kick: 'x---x---' } },
+          names: { hands: 'Hands only', A: 'With the kick' },
+          form: ['hands', 'hands', 'hands', 'hands', 'A', 'A', 'A', 'A'],
+          chords: ['G', 'D', 'Em', 'C']
+        },
+        {
+          id: 'ticking-hats', title: 'Tick, tock', bpm: 72, startBpm: 52,
+          skill: 'A hi-hat that goes loud, soft, loud, soft',
+          steps: [
+            'The hi-hat is loud on each count and soft on each “and”.',
+            'Use the edge of the cymbal for the loud ones, and the top for the soft ones.',
+            'Get that going by itself for four bars.',
+            'Then add the snare on 2 and 4, and the kick on 1 and 3.'
+          ],
+          tip: 'Your wrist makes one down-and-up movement for each pair: loud on the way down, soft on the way up.',
+          patterns: { hats: { hihat: 'XsXsXsXs' }, A: { hihat: 'XsXsXsXs', snare: '--x---x-', kick: 'x---x---' } },
+          names: { hats: 'Hi-hat on its own', A: 'The whole beat' },
+          form: ['hats', 'hats', 'hats', 'hats', 'A', 'A', 'A', 'A'],
+          chords: ['C', 'Am', 'F', 'G'], style: 'pulse'
+        },
+        {
+          id: 'storm-coming', title: 'Storm coming', bpm: 80, startBpm: 55,
+          skill: 'A song that grows', sound: 'rock',
+          steps: [
+            'Intro: soft taps on the floor tom, like distant thunder.',
+            'Verse: a quiet hi-hat with a strong snare.',
+            'Chorus: everything gets bigger. Loud crash, loud snare.',
+            'Ending: back to the soft floor tom, then one last crash.'
+          ],
+          tip: 'Quiet parts make loud parts sound louder. Hold back in the verse, so the chorus can hit.',
+          patterns: {
+            rain: { tom3: 'ssssssss', kick: 'x---x---' }, roll: { tom3: 'ssssXXXX', kick: 'x---x---' },
+            verse: { hihat: 'ssssssss', snare: '--X---X-', kick: 'x---x---' }, build: { snare: 'ssssXXXX', kick: 'x---x---' },
+            crash: { crash: 'X-------', hihat: '-xxxxxxx', snare: '--X---X-', kick: 'x---x---' },
+            chorus: { hihat: 'xxxxxxxx', snare: '--X---X-', kick: 'x---x---' }, end: { crash: 'X---', kick: 'x---' }
+          },
+          names: { rain: 'Soft floor tom', roll: 'Thunder grows', verse: 'Quiet hi-hat, strong snare', build: 'Build up', crash: 'Big crash', chorus: 'Chorus beat', end: 'Last hit' },
+          song: [
+            { name: 'Intro', key: 'intro', feel: 'intro', chords: ['Em', 'Em', 'C', 'D'], bars: ['rain', 'rain', 'rain', 'roll'] },
+            { name: 'Verse', key: 'verse', feel: 'verse', chords: ['Em', 'G', 'C', 'D'], bars: ['verse', 'verse', 'verse', 'verse', 'verse', 'verse', 'verse', 'build'] },
+            { name: 'Chorus', key: 'chorus', feel: 'chorus', chords: ['G', 'D', 'Em', 'C', 'G', 'D', 'C', 'C'], melody: STORM_TUNE,
+              bars: ['crash', 'chorus', 'chorus', 'chorus', 'crash', 'chorus', 'chorus', 'chorus'] },
+            { name: 'Ending', key: 'ending', feel: 'intro', chords: ['Em', 'Em', 'C', 'Em'], bars: ['rain', 'rain', 'roll', 'end'] }
+          ],
+          learn: ['rain', 'roll', 'verse', 'build', 'crash', 'chorus', 'end'],
+          practice: 1,
+          roles: { end: 'end' }
         }
       ]
     },
@@ -612,7 +733,7 @@
           chords: ['G', 'D', 'Em', 'C']
         },
         {
-          id: 'tom-thunder', title: 'Tom thunder', bpm: 80, startBpm: 55,
+          id: 'tom-thunder', title: 'Tom thunder', sound: 'rock', bpm: 80, startBpm: 55,
           skill: 'A song full of fills',
           steps: [
             'Intro: the floor tom beat, then a tom fill into the verse.',
@@ -737,7 +858,7 @@
           chords: ['F', 'C', 'G', 'Am']
         },
         {
-          id: 'encore', title: 'Encore', bpm: 90, startBpm: 65,
+          id: 'encore', title: 'Encore', sound: 'synth', bpm: 90, startBpm: 65,
           skill: 'Everything in one song',
           steps: [
             'Intro: the dance beat with a kick on every count, then a tom fill.',
@@ -769,6 +890,98 @@
           learn: ['four', 'fill', 'crash', 'groove', 'rideCrash', 'ride', 'fill16', 'half', 'end'],
           practice: 1,
           roles: { fill: 'fill', fill16: 'fill', end: 'end' }
+        }
+      ]
+    },
+    {
+      id: 'open-hats', title: 'Open the hi-hat', color: '#EAB308', needs: 'hat',
+      blurb: 'Your left foot joins in. Lift it for a long, splashy sound, and press it to cut the sound off.',
+      lessons: [
+        {
+          id: 'foot-up-down', title: 'Foot up, foot down', bpm: 70, startBpm: 55, gentle: true,
+          skill: 'Open and closed hi-hat',
+          steps: [
+            'Rest your left foot on the hi-hat pedal and press it down. That’s closed.',
+            'Lift the front of your foot, and keep your heel on the floor. That’s open.',
+            'Notes marked OPEN want your foot up. All the others want it down.',
+            'Play four closed, then four open. Move your foot before the bar starts, not on it.'
+          ],
+          tip: 'Closed says “tick”. Open says “tssss”. Listen for the difference.',
+          patterns: { A: { hihat: 'xxxx' }, B: { hihat: 'oooo' } },
+          names: { A: 'Closed', B: 'Open' },
+          form: ['A', 'B', 'A', 'B', 'A', 'B', 'A', 'B'],
+          chords: ['C', 'F', 'C', 'G'], style: 'half'
+        },
+        {
+          id: 'open-on-four', title: 'Open on four', bpm: 72, startBpm: 55, gentle: true,
+          skill: 'One open hit in each bar',
+          steps: [
+            'Three closed hits, then one open one on count 4.',
+            'Your foot lifts just before 4.',
+            'It comes back down with the next count 1, and that stops the ringing.',
+            'The kick on 1 helps: both feet go down together.'
+          ],
+          tip: 'Say “tick, tick, tick, tssss”, and let the 1 snap it shut.',
+          patterns: { A: { hihat: 'xxxo' }, B: { hihat: 'xxxo', kick: 'x---' } },
+          names: { A: 'Hi-hat on its own', B: 'With the kick' },
+          form: ['A', 'A', 'A', 'A', 'B', 'B', 'B', 'B'],
+          chords: ['Am', 'F', 'C', 'G'], style: 'half'
+        },
+        {
+          id: 'rock-with-lift', title: 'Rock with a lift', bpm: 75, startBpm: 52,
+          skill: 'Open on the last “and” of the rock beat',
+          steps: [
+            'Play your rock beat. Only the very last hi-hat of the bar is open.',
+            'That’s the “and” after 4.',
+            'Close it with the kick on count 1.',
+            'Your foot makes one quick up-and-down in each bar.'
+          ],
+          tip: 'Loop it slowly. Your foot will want to lift late, so think about it on count 4.',
+          patterns: { A: { hihat: 'xxxxxxxo', snare: '--x---x-', kick: 'x---x---' } },
+          names: { A: 'Rock beat with a lift' },
+          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
+          chords: ['Em', 'G', 'D', 'C']
+        },
+        {
+          id: 'disco-hats', title: 'Disco hats', bpm: 80, startBpm: 55,
+          skill: 'Open on every “and”',
+          steps: [
+            'The hi-hat is closed on each count and open on each “and”.',
+            'Your left foot taps on every count, along with the kick.',
+            'So both feet go down together: 1, 2, 3, 4.',
+            'Once that rocks along by itself, the snare joins on 2 and 4.'
+          ],
+          tip: 'Think of both feet marching on the spot. The hi-hat opens by itself in between.',
+          patterns: { A: { hihat: 'xoxoxoxo', kick: 'x-x-x-x-' }, B: { hihat: 'xoxoxoxo', snare: '--x---x-', kick: 'x-x-x-x-' } },
+          names: { A: 'Hi-hat and kick', B: 'Add the snare' },
+          form: ['A', 'A', 'A', 'A', 'B', 'B', 'B', 'B'],
+          chords: ['Dm', 'G', 'C', 'Am'], style: 'dance'
+        },
+        {
+          id: 'open-season', title: 'Splash city', bpm: 84, startBpm: 58,
+          skill: 'A song that uses the pedal', sound: 'disco',
+          steps: [
+            'Intro: one open hit at the end of each bar.',
+            'Verse: the rock beat with a lift.',
+            'Chorus: disco hats, open on every “and”.',
+            'Ending: the lift again, then a crash.'
+          ],
+          tip: 'Practise the change from verse to chorus. Your left foot goes from resting to marching.',
+          patterns: {
+            four: { hihat: 'xxxo', kick: 'x---' }, lift: { hihat: 'xxxxxxxo', snare: '--x---x-', kick: 'x---x---' }, fill: { hihat: 'xxxx----', snare: '--x-RLRL', kick: 'x---x---' },
+            disco: { hihat: 'xoxoxoxo', snare: '--x---x-', kick: 'x-x-x-x-' }, end: FINISH
+          },
+          names: { four: 'Open on four', lift: 'Rock with a lift', fill: 'Snare fill', disco: 'Disco hats', end: 'Last hit' },
+          song: [
+            { name: 'Intro', key: 'intro', feel: 'intro', chords: ['Am', 'Am', 'F', 'G'], bars: ['four', 'four', 'four', 'four'] },
+            { name: 'Verse', key: 'verse', feel: 'verse', chords: ['Am', 'Dm', 'G', 'C'], bars: ['lift', 'lift', 'lift', 'lift', 'lift', 'lift', 'lift', 'fill'] },
+            { name: 'Chorus', key: 'chorus', feel: 'chorus', chords: ['F', 'G', 'Am', 'Am', 'F', 'G', 'C', 'C'], melody: SPLASH_TUNE,
+              bars: ['disco', 'disco', 'disco', 'disco', 'disco', 'disco', 'disco', 'fill'] },
+            { name: 'Ending', key: 'ending', feel: 'ending', chords: ['F', 'G', 'G', 'C'], bars: ['lift', 'lift', 'fill', 'end'] }
+          ],
+          learn: ['four', 'lift', 'fill', 'disco', 'end'],
+          practice: 1,
+          roles: { fill: 'fill', end: 'end' }
         }
       ]
     }
@@ -803,13 +1016,19 @@
     if (V.store.settings.unlockAll || lesson.index === 0) return true;
     if (lesson.instrument === 'piano' && V.store.knowsBasics()) return true;
     var prev = courseOf(lesson).lessons[lesson.index - 1];
+    if (!prev) return true;        // songs aren't part of the course
     var p = V.store.lessonProgress(prev.id);
     if (p && p.stars > 0) return true;
     // A lesson someone has already played stays open, even if new lessons are added before it.
     var own = V.store.lessonProgress(lesson.id);
     return !!(own && own.plays > 0);
   };
-  V.nextLesson = function (lesson) { return courseOf(lesson).lessons[lesson.index + 1] || null; };
+  // Some lessons need a kit that can do what they teach.
+  V.worldOpen = function (w) { return w.needs !== 'hat' || V.touch.hatReady() || !!V.store.settings.unlockAll; };
+  V.courseLessons = function (instrument) { return V.COURSES[instrument].lessons.filter(function (l) { return V.worldOpen(l.world); }); };
+  V.nextLesson = function (lesson) {
+    return courseOf(lesson).lessons.find(function (l) { return l.index > lesson.index && V.worldOpen(l.world); }) || null;
+  };
 
   // Every bar of a lesson in playing order, whether it is a short exercise or a song.
   V.lessonBars = function (lesson) {

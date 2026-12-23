@@ -232,6 +232,17 @@
       }
     },
 
+    // A few rising notes for a job well done: one for each star, and a sparkle on top for three.
+    chime: function (n) {
+      var c = this.ensure(), self = this;
+      if (!c) return;
+      [523.25, 659.25, 783.99, 1046.5].slice(0, n === 3 ? 4 : n).forEach(function (f, i) {
+        var t = c.currentTime + 0.12 + i * 0.18;
+        tone(c, self.buses.click, t, 'sine', f, f, 0.4, 0.5);
+        tone(c, self.buses.click, t, 'triangle', f * 2, f * 2, 0.12, 0.25);
+      });
+    },
+
     click: function (when, accent) {
       var c = this.ensure();
       if (!c) return;

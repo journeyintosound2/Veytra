@@ -9,7 +9,7 @@
   var store = {};       // {midi note: AudioBuffer}
   var live = {};        // {midi note: gain} for keys being held on screen
 
-  function render(c, midi) {
+  function render(midi) {
     if (store[midi]) return store[midi];
     var sr = 22050, n = Math.floor(sr * SECONDS), d = new Float32Array(n);
     var f0 = 440 * Math.pow(2, (midi - 69) / 12);
@@ -37,20 +37,20 @@
     for (i = 0; i < 2000; i++) d[n - 1 - i] *= i / 2000;
     for (i = 0; i < n; i++) peak = Math.max(peak, Math.abs(d[i]));
     for (i = 0; i < n; i++) d[i] /= peak;
-    var buf = c.createBuffer(1, n, sr);
+    var buf = new AudioBuffer({ length: n, sampleRate: sr, numberOfChannels: 1 });
     buf.copyToChannel(d, 0);
     return (store[midi] = buf);
   }
 
   // Low, middle and high vary little enough that a brighter filter does for playing harder.
-  function start(c, midi, when, vel) {
+  function start(c, midi, when, vel, bus) {
     var src = c.createBufferSource(), tone = c.createBiquadFilter(), g = c.createGain();
     var v = V.clamp((vel || 80) / 127, 0.1, 1);
-    src.buffer = render(c, midi);
+    src.buffer = render(midi);
     tone.type = 'lowpass';
     tone.frequency.value = 900 + 5200 * v;
     g.gain.value = 0.34 * (0.25 + 0.75 * v * v);
-    src.connect(tone); tone.connect(g); g.connect(A.buses.drums);
+    src.connect(tone); tone.connect(g); g.connect(bus || A.buses.drums);
     src.start(when);
     return { src: src, g: g };
   }
@@ -62,14 +62,19 @@
   V.piano = {
     // Work the notes out ahead of time, so nothing has to be done while the song is moving.
     prepare: function (notes) {
-      var c = A.ensure();
-      if (c) notes.forEach(function (m) { render(c, m); });
+      if (A.ensure()) notes.forEach(render);
+    },
+    // The same, a note at a time while the page is idle, so pressing Play on an older computer doesn't stall.
+    warm: function (notes) {
+      var left = notes.filter(function (m) { return !store[m]; }), later = window.requestIdleCallback || function (f) { setTimeout(f, 60); };
+      (function one() { if (left.length) later(function () { render(left.shift()); one(); }); })();
     },
     // Plays one note for `secs` seconds, starting at audio-clock time `when`. Returns a handle with stop().
-    play: function (midi, when, vel, secs) {
+    // bus: which volume it follows. Left out, it's as loud as the player's own notes.
+    play: function (midi, when, vel, secs, bus) {
       var c = A.ensure();
       if (!c) return { stop: function () {} };
-      var t = Math.max(when == null ? c.currentTime : when, c.currentTime), n = start(c, midi, t, vel);
+      var t = Math.max(when == null ? c.currentTime : when, c.currentTime), n = start(c, midi, t, vel, bus);
       fade(n, t + Math.max(0.08, secs || 1));
       return { stop: function () { n.g.gain.cancelScheduledValues(0); fade(n, c.currentTime); } };
     },

@@ -424,7 +424,54 @@
     ]
   };
 
-  V.addPianoWorlds([beat, hands, chords, around, feel]);
+  var touch = {
+    id: 'piano-touch', title: 'Soft and loud', color: '#F97316', gentle: true, instrument: 'piano',
+    blurb: 'The piano’s full name means “soft-loud”. Learn to use both, and to let a tune sing out.',
+    lessons: [
+      {
+        id: 'piano-soft-loud', title: 'Soft, then strong', bpm: 72, startBpm: 56, skill: 'Playing softly and strongly on purpose',
+        steps: ['Bright-edged notes marked LOUD are strong. See-through ones are soft.', 'For a soft note, press the key slowly, all the way down.', 'For a strong one, let the weight of your arm fall into the key.', 'Play two bars softly, then two bars strongly. The count stays the same.'],
+        tip: 'Strong isn’t the same as hard. If your shoulder goes up, let it drop and use the weight of your arm.',
+        patterns: { A: { R: 'C? D? E?:2' }, B: { R: 'E? D? C?:2' }, C: { R: 'C! D! E!:2' }, D: { R: 'E! D! C!:2' } },
+        names: { A: 'Softly up', B: 'Softly down', C: 'Strongly up', D: 'Strongly down' },
+        form: ['A', 'B', 'C', 'D', 'A', 'B', 'C', 'D'], chords: ['C', 'G', 'C', 'G'], style: 'soft'
+      },
+      {
+        id: 'piano-echo', title: 'Echo', bpm: 76, startBpm: 56, skill: 'A strong call and a soft echo',
+        steps: ['Play a short tune strongly, as if calling across a valley.', 'Then play exactly the same tune softly, like the echo coming back.', 'The echo has the same fingers and the same timing. Only the touch changes.', 'Get the soft touch ready during the last long note.'],
+        tip: 'Stay close to the keys for the echo. Fingers that start low land softly.',
+        patterns: { A: { R: 'G! E! C!:2' }, A2: { R: 'G? E? C?:2' }, B: { R: 'D! F! E!:2' }, B2: { R: 'D? F? E?:2' } },
+        names: { A: 'Call', A2: 'Echo', B: 'Second call', B2: 'Second echo' },
+        form: ['A', 'A2', 'B', 'B2', 'A', 'A2', 'B', 'B2'], chords: ['C', 'C', 'G', 'C'], style: 'soft'
+      },
+      {
+        id: 'piano-sing', title: 'Let the tune sing', bpm: 70, startBpm: 50, skill: 'A strong right hand over a soft left',
+        steps: ['The tune is in the right hand, so it should be the one you hear most.', 'The left hand holds long, soft notes underneath.', 'On count 1 both hands play together, one strong and one soft. Go slowly.', 'Try each hand on its own first, with the touch it needs.'],
+        tip: 'Lean your weight a little to the right. It helps more than you’d expect.',
+        patterns: { A: { R: 'E! F! G!:2', L: 'C?:4' }, B: { R: 'F! E! D!:2', L: 'G?:4' }, C: { R: 'E! G! E!:2', L: 'C?:4' }, D: { R: 'D! D! C!:2', L: 'G?:2 C?:2' } },
+        names: { A: 'Up to G', B: 'Down to D', C: 'Skip up', D: 'Home' },
+        form: ['A', 'B', 'C', 'D', 'A', 'B', 'C', 'D'], chords: ['C', 'G', 'C', 'G|C'], style: 'soft'
+      },
+      {
+        id: 'piano-tide', title: 'Tide coming in', bpm: 72, startBpm: 50, skill: 'A song that swells and settles', sound: 'ballad',
+        steps: ['Verse: soft and still, like the sea a long way out.', 'Chorus: strong, with a chord at the end of each line.', 'The verse comes back softly.', 'Finish with one soft chord, and let it fade.'],
+        tip: 'Make the soft parts really soft. Then the chorus doesn’t need to be loud to feel big.',
+        patterns: {
+          v1: { R: 'E?:2 D?:2', L: 'C?:4' }, v2: { R: 'C? D? E?:2', L: 'C?:4' }, v3: { R: 'F?:2 E?:2', L: 'F?:4' }, v4: { R: 'D?:4', L: 'G?:4' },
+          c1: { R: 'G! G! E!:2', L: 'C:4' }, c2: { R: 'F! F! D!:2', L: 'G:4' }, c3: { R: 'E! F! G!:2', L: 'C:4' }, c4: { R: 'C+E+G!:4', L: 'C:4' }, end: { R: 'C+E+G?:4', L: 'C?:4' }
+        },
+        names: { v1: 'Still water', v2: 'A small step up', v3: 'Over F', v4: 'Rest on D', c1: 'Chorus, down to E', c2: 'Chorus, down to D', c3: 'Chorus, up to G', c4: 'Strong chord', end: 'Soft last chord' },
+        song: [
+          { name: 'Verse', key: 'verse', feel: 'verse', chords: ['C', 'C', 'F', 'G'], bars: ['v1', 'v2', 'v3', 'v4', 'v1', 'v2', 'v3', 'v4'] },
+          { name: 'Chorus', key: 'chorus', feel: 'chorus', chords: ['C', 'G', 'C', 'C'], bars: ['c1', 'c2', 'c3', 'c4', 'c1', 'c2', 'c3', 'c4'] },
+          { name: 'Ending', key: 'ending', feel: 'intro', chords: ['C', 'C', 'F', 'C'], bars: ['v1', 'v2', 'v3', 'end'] }
+        ],
+        learn: ['v1', 'v2', 'v3', 'v4', 'c1', 'c2', 'c3', 'c4', 'end'], practice: 1, roles: { end: 'end' }
+      }
+    ]
+  };
+
+  V.addPianoWorlds([beat, hands, touch, chords, around, feel]);
 
   // Someone who knows the basics can skip to here.
   V.pianoBasicsFrom = function () { return V.COURSES.piano.lessons.find(function (l) { return l.world.basics; }); };

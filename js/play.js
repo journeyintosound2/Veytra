@@ -2,7 +2,7 @@
 /* The play screen, for drums and piano: the falling notes, the song bar across the top, and the controls. */
 (function (V) {
   var Screens = V.screens = V.screens || {};
-  var MODE_LABEL = { listen: 'Listening', learn: 'Learn slowly', practice: 'Practice', perform: 'Play for stars', calibrate: 'Hit the snare with each click' };
+  var MODE_LABEL = { listen: 'Listening', learn: 'Learn slowly', practice: 'Practice', perform: 'Play for stars', free: 'Free play', calibrate: 'Hit the snare with each click' };
 
   var PAUSE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="5" y="4" width="5" height="16" rx="1.5" fill="currentColor"/><rect x="14" y="4" width="5" height="16" rx="1.5" fill="currentColor"/></svg>';
 
@@ -39,21 +39,26 @@
       if (mode !== 'learn' && !V.songs.ready(lesson, params.bpm)) return V.loadSong(lesson, params);
     }
     var session = new (piano ? V.PianoSession : V.Session)({ lesson: lesson, mode: mode, bpm: params.bpm || lesson.bpm, section: params.section, hand: params.hand });
-    if (piano) V.piano.prepare(mode === 'calibrate' ? [60] : V.pianoKeys(lesson));
+    if (piano) V.piano.prepare(mode === 'calibrate' ? [60] : mode === 'free' ? V.PIANO_FREE : V.pianoKeys(lesson));
     var pads = !piano && wantPads();     // the piano's on-screen keys are part of the picture
-    var canLoop = !!lesson.song && mode !== 'learn';
+    var canLoop = !!lesson.song && mode !== 'learn' && mode !== 'free';
     var live = mode === 'practice' && !lesson.audio;    // can the speed change without starting again?
     var leaveTo = calibrate ? (params.returnTo || 'kit') : 'lesson';
     var scored = mode === 'perform' || mode === 'practice';
     var partName = session.section != null ? session.sections[0].name : '';
     var back = { id: lesson.id, bpm: session.startBpm, section: session.section, hand: session.hand };
 
+    var padCount = V.HIGHWAY_LANES.filter(function (l) { return session.usedLanes[l]; }).length;
+    // On a computer with no kit plugged in, each pad shows the key that plays it.
+    var typing = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+    function keyHint(l) { return typing ? '<small>' + (l === 'kick' ? 'Space' : V.LANE[l].key.toUpperCase()) + '</small>' : ''; }
+
     root.innerHTML =
       '<div class="play">' +
       '<div class="hud">' +
       '<button class="btn ghost hud-stop" data-pause aria-label="Pause">' + PAUSE_ICON + '<span>Pause</span></button>' +
-      (mode === 'practice' ? '<button class="btn ghost" data-finish>Finish</button>' : '') +
-      '<div class="hud-title"><strong>' + esc(lesson.title) + '</strong><span>' + (piano && calibrate ? 'Play middle C with each click' : MODE_LABEL[mode]) +
+      (mode === 'practice' || mode === 'free' ? '<button class="btn ghost" data-finish>Finish</button>' : '') +
+      '<div class="hud-title"><strong>' + esc(lesson.title) + '</strong><span>' + ((lesson.audio || lesson.jam) && !lesson.free ? esc(lesson.levelName) + ', ' : '') + (piano && calibrate ? 'Play middle C with each click' : MODE_LABEL[mode]) +
       (partName ? ': ' + esc(partName) : '') + (session.hand ? ', ' + V.HAND[session.hand].word + ' hand' : '') + '</span></div>' +
       '<div class="hud-tempo">' +
       (live ? '<button class="btn ghost sq" data-tempo="-5" aria-label="Slower">−</button>' : '') +
@@ -68,9 +73,9 @@
       '<div class="stage"><canvas aria-label="' + (piano ? 'Falling notes and piano keys' : 'Note highway') + '"></canvas></div>' +
       (piano ? '' : '<div class="touchpads"' + (pads ? '' : ' hidden') + ' style="--n:' + Math.max(1, V.HIGHWAY_LANES.filter(function (l) { return session.usedLanes[l]; }).length) + '">' +
       V.HIGHWAY_LANES.filter(function (l) { return session.usedLanes[l]; }).map(function (l) {
-        return '<button class="tp' + (session.usedLanes[l] ? '' : ' unused') + '" data-lane="' + l + '" style="--c:' + V.LANE[l].color + '">' + V.LANE[l].short + '</button>';
+        return '<button class="tp' + (session.usedLanes[l] ? '' : ' unused') + '" data-lane="' + l + '" style="--c:' + V.LANE[l].color + '">' + (padCount <= 4 || window.innerWidth >= 900 ? V.LANE[l].name : V.LANE[l].short) + keyHint(l) + '</button>';
       }).join('') +
-      '<button class="tp kick' + (session.usedLanes.kick ? '' : ' unused') + '" data-lane="kick" style="--c:' + V.LANE.kick.color + '">Kick</button>' +
+      '<button class="tp kick' + (session.usedLanes.kick ? '' : ' unused') + '" data-lane="kick" style="--c:' + V.LANE.kick.color + '">Kick' + keyHint('kick') + '</button>' +
       '</div>') +
       '<div class="pause" hidden><div class="pause-card panel" role="dialog" aria-label="Paused">' +
       '<h2>Paused</h2>' +
@@ -86,7 +91,7 @@
         }).join('') +
         (session.section != null ? '<button class="btn ghost small-btn" data-loop="all">Whole song</button>' : '') +
         '</div></div>' : '') +
-      (calibrate ? '' : '<div class="pause-speed"><h3 class="sub">Speed</h3><div class="row">' +
+      (calibrate || mode === 'free' ? '' : '<div class="pause-speed"><h3 class="sub">Speed</h3><div class="row">' +
         '<button class="btn ghost sq" data-speed="-5" aria-label="Slower">−</button>' +
         '<output class="speed-out">' + V.speedText(lesson, session.bpm) + '</output>' +
         '<button class="btn ghost sq" data-speed="5" aria-label="Faster">+</button>' +
@@ -113,8 +118,9 @@
     var ro = new ResizeObserver(function () { hw.resize(); });
     ro.observe(canvas);
 
-    var offHit = piano ? V.input.onKey(function (k) { hw.key(k); session.key(k); })
-      : V.input.onHit(function (h) { hw.hitLane(h.lane); session.hit(h); });
+    var lastHit = 0;
+    var offHit = piano ? V.input.onKey(function (k) { lastHit = performance.now(); hw.key(k); session.key(k); })
+      : V.input.onHit(function (h) { lastHit = performance.now(); hw.hitLane(h.lane); session.hit(h); });
     if (piano) hw.bindTouch();
     session.on('judge', function (ev) { hw.feedback(ev); });
     session.on('tempo', function (bpm) {
@@ -135,16 +141,22 @@
 
     function finish(r) {
       r.seconds = playedMs / 1000;
-      if (mode === 'listen') return App.go('lesson', back);
+      if (mode === 'listen') { back.heard = true; return App.go('lesson', back); }
       if (calibrate) return App.go(leaveTo, { calibration: r, step: 3 });
       if (mode === 'practice' && r.total === 0) return App.go('lesson', back);
-      var rec = V.store.recordResult(lesson.id, r);
-      App.go('results', { lessonId: lesson.id, result: r, rec: rec });
+      if (mode === 'free' && r.seconds < 10) return App.go('lesson', back);
+      var rec = V.store.recordResult(lesson.id, r), news = V.rewards.check();
+      if (mode === 'free') {
+        App.go('lesson', back);
+        V.ui.toast(news.goal ? 'Daily goal done. Nice jamming.' : news.badges.length ? 'New badge: ' + news.badges[0].name : 'Nice jamming. That counts towards today’s practice.');
+        return;
+      }
+      App.go('results', { lessonId: lesson.id, result: r, rec: rec, news: news });
     }
 
     // Fill the song bar up to where we are, and mark the part being played.
     function showProgress(now) {
-      var beat = session.songBeat(session.beatAt(now));
+      var beat = session.songBeat(Math.max(0, session.beatAt(now)));
       var cur = session.sectionAt(beat);
       session.sections.forEach(function (s, i) {
         var f = V.clamp((beat - s.start) / (s.end - s.start), 0, 1);
@@ -158,7 +170,8 @@
 
     function frame() {
       var now = performance.now();
-      if (!session.held && !session.paused && session.beatAt(now) >= 0) playedMs += Math.min(100, now - lastTick);
+      // In Learn slowly the notes wait for the player, so time spent finding one counts while they're trying.
+      if (!session.held && (!session.paused || now - lastHit < 8000) && session.beatAt(now) >= 0) playedMs += Math.min(100, now - lastTick);
       lastTick = now;
       session.update(now);
       hw.draw(now);
@@ -202,7 +215,11 @@
     function leave() {
       aborted = true;
       session.stop();
+      // Stopping early still counts as practice.
+      var news = null;
+      if (!calibrate && mode !== 'listen' && lastHit && playedMs > 15000) { V.store.addPractice(playedMs / 1000); news = V.rewards.check(); }
       App.go(leaveTo, calibrate ? {} : back);
+      if (news && news.goal) V.ui.toast('That’s today’s practice goal done.');
     }
     function restart(change) {
       aborted = true;

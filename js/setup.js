@@ -21,7 +21,7 @@
         '<li>Plug the USB cable from the back of the drum module into this computer.</li>' +
         '<li>Switch the drum module on.</li>' +
         '<li>Press Connect kit. If the browser asks to use MIDI devices, choose Allow.</li></ol>' +
-        '<div class="conn setup-status">' + ui.connectionHtml() + '</div>' +
+        '<div class="conn setup-status">' + ui.connectionHtml(true) + '</div>' +
         '<div class="row"><button class="btn" data-connect>Connect kit</button>' +
         '<button class="btn primary" data-next' + (V.input.hasKit() ? '' : ' disabled') + '>Next: check the pads</button></div>';
     } else if (step === 2) {
@@ -62,9 +62,15 @@
     if (step === 1) {
       var next = V.$('[data-next]', root);
       var refresh = function () {
-        V.$('.setup-status', root).innerHTML = ui.connectionHtml();
-        next.disabled = !V.input.hasKit();
+        V.$('.setup-status', root).innerHTML = ui.connectionHtml(true);
+        // The sun-coloured button is always the one to press now.
+        var here = V.input.hasKit(), c = V.$('[data-connect]', root);
+        next.disabled = !here;
+        c.textContent = here ? 'Check again' : 'Connect kit';
+        c.classList.toggle('primary', !here);
+        next.classList.toggle('primary', here);
       };
+      refresh();
       offs.push(V.input.onStatus(refresh));
       V.$('[data-connect]', root).addEventListener('click', function () { V.input.connectMidi().then(refresh); });
       next.addEventListener('click', function () { App.go('setup', { step: 2 }); });
@@ -80,7 +86,11 @@
       offs.push(V.input.onRaw(function (e) {
         if (!e.lane) readout.textContent = V.input.isPedalNote(e.note) ? 'Hi-hat pedal (it doesn’t count as a hit, which is right)' : 'Veytra heard a pad it doesn’t know yet';
       }));
-      V.$('[data-next]', root).addEventListener('click', function () { App.go('setup', { step: 3 }); });
+      // A quick look at the hi-hat pedal on the way through, if there's a kit to ask.
+      V.$('[data-next]', root).addEventListener('click', function () {
+        if (V.input.hasKit() && !s.hat) App.go('hatcheck', { back: { screen: 'setup', params: { step: 3 } } });
+        else App.go('setup', { step: 3 });
+      });
       V.$('[data-map]', root).addEventListener('click', function () { App.go('kit', { startMap: true, returnTo: 'setup' }); });
     } else {
       V.$('[data-cal]', root).addEventListener('click', function () {

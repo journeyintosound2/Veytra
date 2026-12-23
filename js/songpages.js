@@ -89,6 +89,7 @@
       levelId = (todo || levels[levels.length - 1]).id;
     }
     var l = S.lesson(key, levelId);
+    if (piano) V.piano.warm(V.pianoKeys(l));
     var prog = V.store.lessonProgress(l.id);
     var rate = S.rate(l, params.bpm || (prog && prog.practiceBpm) || l.bpm);
     var parts = l.song.map(function (p, i) { return { name: p.name, index: i, rest: p.rest }; }).filter(function (p) { return !p.rest; });
@@ -97,9 +98,7 @@
     if (!piano) l.song.forEach(function (p) { if (!p.rest) p.bars.forEach(function (b) { Object.keys(l.patterns[b]).forEach(function (lane) { used[lane] = true; }); }); });
     var shown = Object.keys(l.patterns).filter(function (n) { return n !== 'rest'; });
 
-    function mode(id, title, text) {
-      return '<button class="mode' + (id === 'perform' ? ' primary' : '') + '" data-mode="' + id + '"><span class="m-ico">' + ui.MODE_ICONS[id] + '</span><strong>' + title + '</strong><span>' + text + '</span></button>';
-    }
+    var mode = ui.modeCards(l, params.heard);
 
     root.innerHTML = ui.header() +
       '<main class="wrap lesson song-page" style="--wc:' + l.world.color + '">' +

@@ -13,6 +13,13 @@
   var HOP = 1024, TREBLE = 4096, BASS = 8192;
   // How much better a new chord has to fit before we believe the harmony moved.
   var MOVE_ON_BAR = 0.16, MOVE_MID_BAR = 0.26;
+  // The rest were set by checking against a real recording and generated songs with known chords.
+  var BASS_SAYS = 0.55;              // how much the bass note counts, next to the notes above it
+  var VOICE_FROM = 420;              // above this (Hz) tones count less and less, because that is mostly singing
+  var IN_KEY = 0.13;                 // a head start for the six chords that belong to the song's key
+  var LOW_NOTE = 26, LOW_NOTES = 32; // the bass range, as MIDI notes
+  var ALWAYS_THERE = 0.3;            // a low note heard in all but this share of the song is a drum, not a bass line
+  var LOOP_SAYS = 0.7;               // how much bars at the same place in a repeating loop back each other up
 
   function chordName(c) { return NAMES[c % 12] + (c >= 12 ? 'm' : ''); }
 
@@ -33,14 +40,43 @@
   function hann(n) { var w = new Float32Array(n); for (var i = 0; i < n; i++) w[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n); return w; }
   function unit(v) { var s = 0; v.forEach(function (x) { s += x * x; }); s = Math.sqrt(s) || 1; return v.map(function (x) { return x / s; }); }
 
+  function size(v) { return Math.sqrt(v.reduce(function (s, x) { return s + x * x; }, 0)); }
+  function middle(list, share) { return list.slice().sort(function (p, q) { return p - q; })[Math.floor(list.length * share)] || 0; }
+
   // How well each of the 24 chords explains one stretch: the notes heard, and the bass underneath.
-  function fits(treble, bass) {
-    var t = unit(treble), b = unit(bass), out = [];
+  // `trust` is 0 to 1: how clearly there is a bass at all.
+  function fits(treble, bass, trust) {
+    var t = unit(treble), b = unit(bass).map(function (v) { return v * trust; }), out = [];
     for (var c = 0; c < 24; c++) {
       var r = c % 12, third = (r + (c >= 12 ? 3 : 4)) % 12, fifth = (r + 7) % 12, other = (r + (c >= 12 ? 4 : 3)) % 12;
-      out.push((t[r] + t[third] + 0.9 * t[fifth]) / 1.68 - 0.25 * t[other] + 0.38 * b[r] + 0.1 * b[fifth] + 0.08 * b[third]);
+      out.push((t[r] + t[third] + 0.9 * t[fifth]) / 1.68 - 0.25 * t[other] + BASS_SAYS * b[r] + 0.1 * b[fifth] + (c < 12 ? 0.28 : 0.08) * b[third]);
     }
     return out;
+  }
+
+  // How alike two stretches are, from the way all 24 chords fit them. 1 is the same, 0 is unrelated.
+  function alike(a, b) {
+    var ma = 0, mb = 0, x = 0, y = 0, z = 0, i;
+    for (i = 0; i < 24; i++) { ma += a[i] / 24; mb += b[i] / 24; }
+    for (i = 0; i < 24; i++) { x += (a[i] - ma) * (b[i] - mb); y += (a[i] - ma) * (a[i] - ma); z += (b[i] - mb) * (b[i] - mb); }
+    return x / (Math.sqrt(y * z) || 1);
+  }
+  // Most songs go round a loop of four or eight bars. Where the bars around two places match, a clear
+  // bar helps a muddy one.
+  function shareLoops(scores) {
+    return scores.map(function (f, u) {
+      if (!f) return f;
+      var out = f.slice(), total = 1;
+      [8, -8, 16, -16].forEach(function (d) {
+        var g = scores[u + d], match = 0, n = 0;
+        if (!g) return;
+        for (var j = -3; j <= 3; j++) if (scores[u + j] && scores[u + d + j]) { match += alike(scores[u + j], scores[u + d + j]); n++; }
+        var w = LOOP_SAYS * Math.pow(Math.max(0, match / n), 4);
+        for (var c = 0; c < 24; c++) out[c] += w * g[c];
+        total += w;
+      });
+      return out.map(function (v) { return v / total; });
+    });
   }
 
   // Major keys, written as the seven chords that belong to each. A minor key shares its relative major's.
@@ -105,18 +141,37 @@
       var p = 69 + 12 * Math.log2(f / ref), n = Math.round(p), d = p - n;
       v[((n % 12) + 12) % 12] += m * Math.exp(-d * d / 0.045);
     }
-    var scores = frames.map(function (list) {
+    // The bass line, note by note, without whatever hums or thumps on one note all through the song.
+    var lows = frames.map(function (list) {
+      var v = new Array(LOW_NOTES).fill(0);
+      list.forEach(function (fr) {
+        fr.low.forEach(function (q) {
+          var p = 69 + 12 * Math.log2(q[0] / ref), n = Math.round(p), d = p - n;
+          if (n >= LOW_NOTE && n < LOW_NOTE + LOW_NOTES) v[n - LOW_NOTE] += q[1] * Math.exp(-d * d / 0.045) / list.length;
+        });
+      });
+      return v;
+    });
+    if (lows.length) {
+      var floor = lows[0].map(function (_, i) { return middle(lows.map(function (v) { return v[i]; }), ALWAYS_THERE); });
+      lows = lows.map(function (v) { return v.map(function (x, i) { return Math.max(0, x - floor[i]); }); });
+    }
+    var usual = middle(lows.map(size), 0.5) || 1;
+    var scores = shareLoops(frames.map(function (list, u) {
       var t = new Array(12).fill(0), b = new Array(12).fill(0), e = 0;
       list.forEach(function (fr) {
         e += fr.e;
         // A tone may be the overtone of a lower note, so it votes a little for those too.
-        fr.high.forEach(function (q) { add(t, q[0], q[1]); add(t, q[0] / 3, q[1] * 0.3); add(t, q[0] / 5, q[1] * 0.15); });
-        fr.low.forEach(function (q) { add(b, q[0], q[1]); });
+        fr.high.forEach(function (q) {
+          var m = q[1] * Math.min(1, VOICE_FROM / q[0]);
+          add(t, q[0], m); add(t, q[0] / 3, m * 0.3); add(t, q[0] / 5, m * 0.15);
+        });
       });
-      return !list.length || e / list.length < loud * 0.06 ? null : fits(t, b);
-    });
+      lows[u].forEach(function (x, i) { b[(LOW_NOTE + i) % 12] += x; });
+      return !list.length || e / list.length < loud * 0.06 ? null : fits(t, b, Math.min(1, 1.4 * size(b) / usual));
+    }));
     var key = bestKey(scores), own = keyChords(key);
-    var nudged = scores.map(function (f) { return f && f.map(function (v, c) { return v + (own.indexOf(c) >= 0 ? 0.09 : 0); }); });
+    var nudged = scores.map(function (f) { return f && f.map(function (v, c) { return v + (own.indexOf(c) >= 0 ? IN_KEY : 0); }); });
     var path = scores.length ? bestPath(nudged, units) : [], sure = [];
     path.forEach(function (c, u) {
       var f = nudged[u], rival = 0;
