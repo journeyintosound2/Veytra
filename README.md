@@ -63,6 +63,8 @@ Each lesson has four ways to play:
 - **Practice** loops the pattern. With auto speed-up on, every loop at 90% or better adds 5 BPM until full speed.
 - **Play for stars** is one scored run. 60% earns one star, 80% two, 92% three. The third star needs full speed.
 
+Some lessons are whole songs with named parts (intro, verse, chorus). For those, Practice loops one part at a time, the results show a score for each drum and each part, and **Practise this bit** loops the part that went worst. In the first two groups of lessons, extra hits don't take points off.
+
 Earning one star unlocks the next lesson. **Unlock every lesson** in Settings is there for grown-ups.
 
 ### Writing new lessons
@@ -87,6 +89,7 @@ Lessons live in `js/lessons.js`. Each bar is a drum grid, one character per step
 - `x` hit, `R` / `L` hit with that hand (shown on the note), `o` open hi-hat, `-` rest.
 - Lanes: `hihat`, `crash`, `snare`, `tom1`, `tom2`, `tom3`, `ride`, `kick`.
 - `chords` (one per bar) and `style` (`eighths`, `pulse`, `dance`, `half`) drive the backing band. Leave them out for click only.
+- To write a whole song, use `song` instead of `form`. The notes at the top of `js/lessons.js` explain it, and "Your first rock beat" is a worked example.
 
 All grooves are original or are basic patterns every drummer learns. To keep clear of copyright, don't add lessons that recreate a specific recorded song's drum part or melody.
 
@@ -98,16 +101,20 @@ css/styles.css        all styling
 js/core.js            lanes, colours, helpers
 js/storage.js         players, progress, settings (saved in the browser)
 js/input.js           USB-MIDI, on-screen pads, keyboard; note mapping
-js/audio.js           synthesised drums, click, backing band
+js/audio.js           the recorded drum kit (synthesised as a fallback) and the click
+js/band.js            the backing band
 js/lessons.js         the course
 js/engine.js          song clock, timing judge, learn/practice/perform modes
 js/highway.js         the falling-note display
-js/app.js             screens
+js/play.js            the play screen
+js/results.js         the results screen
+js/app.js             the other screens
+sounds/kit/           drum recordings (Creative Commons 0; see CREDITS.md there)
 sw.js, manifest.webmanifest, icons/   install-to-home-screen and offline support
 fonts/                Unbounded and Atkinson Hyperlegible (SIL Open Font Licence)
 ```
 
-No build step and no dependencies. Progress is stored per browser, so each device keeps its own players and stars.
+No build step and no dependencies. Never add commercial songs to this folder: the site is public, so anything here is published. Progress is stored per browser, so each device keeps its own players and stars.
 
 ## Ideas for next steps
 

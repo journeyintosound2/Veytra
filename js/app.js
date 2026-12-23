@@ -4,7 +4,8 @@
   var root = document.getElementById('app');
   var esc = V.esc;
   var App = V.app = { screen: null, params: {}, cleanup: null };
-  var Screens = {};
+  // play.js and results.js add their screens to this list before this file runs.
+  var Screens = V.screens = V.screens || {};
 
   App.go = function (screen, params) {
     if (App.cleanup) { try { App.cleanup(); } catch (e) { console.error(e); } App.cleanup = null; }
@@ -60,6 +61,9 @@
     toastTimer = setTimeout(function () { t.classList.remove('show'); }, 2600);
   }
   App.toast = toast;
+
+  // Shared with the screens that live in their own files.
+  V.ui = { header: header, stars: stars, bindGo: bindGo, toast: toast };
 
   /* ---------- Players ---------- */
   var SWATCHES = ['#FFD23F', '#FF9F1C', '#FF4F79', '#3EC6FF', '#4E7BFF', '#A06BFF', '#2ED3B7', '#B8F35A'];
@@ -190,7 +194,7 @@
   };
 
   /* ---------- Lesson intro ---------- */
-  var PATTERN_NAMES = { A: 'Main beat', B: 'Part two', groove: 'Groove', crash: 'Crash bar', fill: 'Fill', fill16: 'Big fill', end: 'Last hit', ride: 'Ride groove', rideCrash: 'Ride with crash' };
+  var PATTERN_NAMES = { A: 'Main beat', B: 'Part two', groove: 'Groove', crash: 'Crash bar', fill: 'Fill', fill16: 'Big fill', end: 'Last hit', ride: 'Ride groove', rideCrash: 'Ride with crash', hats: 'Hi-hat on its own', hands: 'Two hands' };
   function countLabels(steps) {
     var per = steps / 4;
     var sub = { 1: [''], 2: ['', '&'], 3: ['', 'trip', 'let'], 4: ['', 'e', '&', 'a'] }[per] || null;
@@ -233,10 +237,22 @@
     var maxBpm = l.bpm + 30;
     var bpm = V.clamp(params.bpm || (prog && prog.practiceBpm) || l.startBpm, minBpm, maxBpm);
     var uniq = [];
-    l.form.forEach(function (n) { if (uniq.indexOf(n) < 0) uniq.push(n); });
+    var allBars = V.lessonBars(l);
+    allBars.forEach(function (n) { if (uniq.indexOf(n) < 0) uniq.push(n); });
     var formText = uniq.length === 1
-      ? 'Played ' + l.form.length + ' times through.'
+      ? 'Played ' + allBars.length + ' times through.'
       : null;
+    var secs = Math.round(V.lessonSeconds(l) / 5) * 5;
+    var lengthText = secs >= 90 ? 'about ' + (Math.round(secs / 30) / 2) + ' minutes' : secs + ' seconds';
+    // For a song, Practice loops one part at a time. Parts that repeat (Verse 1, Verse 2) are listed once.
+    var parts = [];
+    if (l.song) {
+      l.song.forEach(function (sec, i) {
+        var key = sec.key || sec.name;
+        if (!parts.some(function (x) { return x.key === key; })) parts.push({ key: key, index: i, name: sec.name.replace(/\s+\d+$/, '') });
+      });
+    }
+    var part = params.section != null ? String(params.section) : l.song ? String(l.practice != null ? l.practice : 0) : 'all';
 
     root.innerHTML = header() +
       '<main class="wrap lesson" style="--wc:' + l.world.color + '">' +
@@ -254,7 +270,9 @@
       '</section>' +
       '<section class="pattern panel"><h2>The pattern</h2>' +
       uniq.map(function (n) { return gridHtml(n, l.patterns[n]); }).join('') +
-      (formText ? '<p class="muted small">' + formText + '</p>' :
+      (l.song ? '<p class="muted small">The song, ' + lengthText + ' at full speed:</p><ol class="form-chips song-map">' +
+          l.song.map(function (sec) { return '<li><strong>' + esc(sec.name) + '</strong> ' + sec.bars.length + ' bars</li>'; }).join('') + '</ol>'
+        : formText ? '<p class="muted small">' + formText + '</p>' :
         '<p class="muted small">Bar order:</p><ol class="form-chips">' + l.form.map(function (n) { return '<li>' + esc(PATTERN_NAMES[n] || n) + '</li>'; }).join('') + '</ol>') +
       '</section></div>' +
       '<section class="play-panel panel">' +
@@ -264,11 +282,17 @@
       '<button class="btn ghost sq" data-bpm="5" aria-label="Faster">+</button>' +
       '<output id="bpm-out">' + bpm + ' BPM</output>' +
       '<span class="muted small">Full speed is ' + l.bpm + ' BPM</span></div>' +
+      (l.song ? '<fieldset class="seg parts"><legend>Practise which part?</legend><div class="seg-opts">' +
+        parts.map(function (x) {
+          return '<label><input type="radio" name="part" value="' + x.index + '"' + (part === String(x.index) ? ' checked' : '') + '><span>' + esc(x.name) + '</span></label>';
+        }).join('') +
+        '<label><input type="radio" name="part" value="all"' + (part === 'all' ? ' checked' : '') + '><span>Whole song</span></label>' +
+        '</div></fieldset>' : '') +
       '<div class="modes">' +
       '<button class="mode" data-mode="listen"><strong>Listen</strong><span>Hear how it goes</span></button>' +
       '<button class="mode" data-mode="learn"><strong>Learn slowly</strong><span>Notes wait until you hit them</span></button>' +
-      '<button class="mode" data-mode="practice"><strong>Practice</strong><span>Loops, and speeds up as you improve</span></button>' +
-      '<button class="mode primary" data-mode="perform"><strong>Play for stars</strong><span>One go, scored</span></button>' +
+      '<button class="mode" data-mode="practice"><strong>Practice</strong><span>' + (l.song ? 'Loops one part, and speeds up as you improve' : 'Loops, and speeds up as you improve') + '</span></button>' +
+      '<button class="mode primary" data-mode="perform"><strong>Play for stars</strong><span>' + (l.song ? 'The whole song, scored' : 'One go, scored') + '</span></button>' +
       '</div></section></main>';
 
     bindGo(root);
@@ -283,229 +307,11 @@
         V.audio.ensure(); // unlock audio inside the tap (needed on iPad)
         var mode = b.dataset.mode;
         var chosen = +range.value;
-        App.go('play', { lessonId: l.id, mode: mode, bpm: mode === 'learn' ? Math.min(chosen, l.startBpm) : chosen });
+        var picked = V.$('input[name=part]:checked', root);
+        var section = mode === 'practice' && picked && picked.value !== 'all' ? +picked.value : null;
+        App.go('play', { lessonId: l.id, mode: mode, bpm: mode === 'learn' ? Math.min(chosen, l.startBpm) : chosen, section: section });
       });
     });
-  };
-
-  /* ---------- Play ---------- */
-  var MODE_LABEL = { listen: 'Listening', learn: 'Learn slowly', practice: 'Practice', perform: 'Play for stars', calibrate: 'Hit the snare with each click' };
-
-  function wantPads() {
-    var s = V.store.settings.showPads;
-    if (s === 'always') return true;
-    if (s === 'never') return false;
-    return !V.input.hasKit();
-  }
-
-  Screens.play = function (params) {
-    var calibrate = params.mode === 'calibrate';
-    var lesson = calibrate ? V.CALIBRATION : V.lessonById(params.lessonId);
-    if (!lesson) return App.go('home');
-    var mode = params.mode;
-    var session = new V.Session({ lesson: lesson, mode: mode, bpm: params.bpm || lesson.bpm });
-    var pads = wantPads();
-
-    root.innerHTML =
-      '<div class="play">' +
-      '<div class="hud">' +
-      '<button class="btn ghost hud-stop" data-stop>' + (mode === 'practice' ? 'Finish' : 'Stop') + '</button>' +
-      '<div class="hud-title"><strong>' + esc(lesson.title) + '</strong><span>' + MODE_LABEL[mode] + '</span></div>' +
-      '<div class="hud-tempo">' +
-      (mode === 'practice' ? '<button class="btn ghost sq" data-tempo="-5" aria-label="Slower">−</button>' : '') +
-      '<output class="bpm-out">' + session.bpm + ' BPM</output>' +
-      (mode === 'practice' ? '<button class="btn ghost sq" data-tempo="5" aria-label="Faster">+</button>' +
-        '<label class="toggle"><input type="checkbox" data-auto checked><span>Auto speed-up</span></label>' : '') +
-      '</div>' +
-      '<div class="hud-score" aria-live="off"><span class="acc">' + (mode === 'perform' || mode === 'practice' ? '0%' : '') + '</span></div>' +
-      '<button class="btn ghost hud-pads" data-pads aria-pressed="' + pads + '">Pads</button>' +
-      '</div>' +
-      '<div class="progress"><div class="progress-fill"></div></div>' +
-      '<div class="stage"><canvas aria-label="Note highway"></canvas></div>' +
-      '<div class="touchpads"' + (pads ? '' : ' hidden') + '>' +
-      V.HIGHWAY_LANES.map(function (l) {
-        return '<button class="tp' + (session.usedLanes[l] ? '' : ' unused') + '" data-lane="' + l + '" style="--c:' + V.LANE[l].color + '">' + V.LANE[l].short + '</button>';
-      }).join('') +
-      '<button class="tp kick' + (session.usedLanes.kick ? '' : ' unused') + '" data-lane="kick" style="--c:' + V.LANE.kick.color + '">Kick</button>' +
-      '</div></div>';
-
-    var canvas = V.$('canvas', root);
-    var hw = new V.Highway(canvas, session);
-    var accEl = V.$('.acc', root);
-    var fill = V.$('.progress-fill', root);
-    var bpmOut = V.$('.bpm-out', root);
-    var raf = 0, timer = 0, lastHud = 0, ended = false, aborted = false;
-    var wake = null;
-
-    var ro = new ResizeObserver(function () { hw.resize(); });
-    ro.observe(canvas);
-
-    var offHit = V.input.onHit(function (h) { hw.hitLane(h.lane); session.hit(h); });
-    session.on('judge', function (ev) { hw.feedback(ev); });
-    session.on('tempo', function (bpm) { bpmOut.textContent = bpm + ' BPM'; });
-    session.on('loop', function (info) {
-      if (info.sped) hw.showBanner('Nice! Speeding up to ' + info.bpm + ' BPM');
-      else if (info.acc >= 0.9 && info.atTarget) hw.showBanner('Full speed and ' + Math.round(info.acc * 100) + '%. Try Play for stars');
-      else hw.showBanner('That loop: ' + Math.round(info.acc * 100) + '%');
-    });
-    session.on('end', function (r) {
-      ended = true;
-      if (aborted) return;
-      setTimeout(function () { finish(r); }, 350);
-    });
-
-    function finish(r) {
-      if (mode === 'listen') return App.go('lesson', { id: lesson.id, bpm: session.startBpm });
-      if (calibrate) return App.go('kit', { calibration: r });
-      if (mode === 'practice' && r.total === 0) return App.go('lesson', { id: lesson.id });
-      var rec = V.store.recordResult(lesson.id, r);
-      App.go('results', { lessonId: lesson.id, result: r, rec: rec });
-    }
-
-    function frame() {
-      var now = performance.now();
-      session.update(now);
-      hw.draw(now);
-      fill.style.transform = 'scaleX(' + session.progress(now).toFixed(4) + ')';
-      if ((mode === 'perform' || mode === 'practice') && now - lastHud > 200) {
-        lastHud = now;
-        var r = session.result();
-        accEl.textContent = r.total ? Math.round(r.acc * 100) + '%' : '0%';
-      }
-      if (!ended) raf = requestAnimationFrame(frame);
-    }
-    // Keep audio scheduling going even if animation frames stall.
-    timer = setInterval(function () { session.update(performance.now()); }, 25);
-
-    V.$('[data-stop]', root).addEventListener('click', function () {
-      if (mode === 'practice') { session.stop(); return; }
-      aborted = true;
-      session.stop();
-      App.go(calibrate ? 'kit' : 'lesson', calibrate ? {} : { id: lesson.id, bpm: session.startBpm });
-    });
-    V.$$('[data-tempo]', root).forEach(function (b) {
-      b.addEventListener('click', function () { session.setBpm(session.bpm + (+b.dataset.tempo)); });
-    });
-    var auto = V.$('[data-auto]', root);
-    if (auto) auto.addEventListener('change', function () { session.autoSpeed = auto.checked; });
-    var padsBtn = V.$('[data-pads]', root), padsEl = V.$('.touchpads', root);
-    padsBtn.addEventListener('click', function () {
-      padsEl.hidden = !padsEl.hidden;
-      padsBtn.setAttribute('aria-pressed', String(!padsEl.hidden));
-      requestAnimationFrame(function () { hw.resize(); });
-    });
-    V.$$('.tp', root).forEach(function (b) {
-      b.addEventListener('pointerdown', function (e) {
-        e.preventDefault();
-        V.input.emitHit(b.dataset.lane, 100, e.timeStamp || performance.now(), 'touch', null);
-        b.classList.add('down');
-        setTimeout(function () { b.classList.remove('down'); }, 110);
-      });
-    });
-
-    function onVis() {
-      if (document.hidden && !ended) { aborted = true; session.stop(); App.go(calibrate ? 'kit' : 'lesson', calibrate ? {} : { id: lesson.id }); }
-    }
-    document.addEventListener('visibilitychange', onVis);
-    try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(function (w) { wake = w; }).catch(function () {}); } catch (e) { /* ignore */ }
-
-    session.start();
-    raf = requestAnimationFrame(frame);
-    App.session = session;
-
-    return function () {
-      ended = true;
-      cancelAnimationFrame(raf);
-      clearInterval(timer);
-      ro.disconnect();
-      offHit();
-      document.removeEventListener('visibilitychange', onVis);
-      if (wake) { try { wake.release(); } catch (e) { /* ignore */ } }
-      App.session = null;
-    };
-  };
-
-  /* ---------- Results ---------- */
-  function timingSentence(r) {
-    if (r.hitsTimed < 6) return '';
-    var m = Math.round(r.medianOffset);
-    if (Math.abs(m) < 12) return 'Your timing sat right on the beat.';
-    if (m < 0) return 'You tended to play a little early, by about ' + (-m) + ' ms. Relax and let each beat come to you.';
-    return 'You tended to play a little late, by about ' + m + ' ms. Listen for the click and arrive with it.' +
-      (m > 35 ? ' If this happens every time, run Check my timing on the Your kit page.' : '');
-  }
-
-  Screens.results = function (params) {
-    var l = V.lessonById(params.lessonId);
-    var r = params.result;
-    var rec = params.rec || {};
-    var next = V.nextLesson(l);
-    var nextOpen = next && V.isUnlocked(next);
-    var body = '';
-    var actions = '';
-
-    if (r.mode === 'learn') {
-      body = '<h1>You learned it</h1>' +
-        '<p class="lede">You found every note. Now play it in time with the click.</p>' +
-        (r.wrong ? '<p class="muted">You tried ' + r.wrong + ' other drum' + (r.wrong === 1 ? '' : 's') + ' along the way. That’s how you learn the kit.</p>' : '');
-      actions = '<button class="btn primary big" data-play="practice">Practice it</button>' +
-        '<button class="btn" data-play="perform">Play for stars</button>';
-    } else if (r.mode === 'practice') {
-      var best = r.loops.reduce(function (m, x) { return Math.max(m, x.acc); }, 0);
-      body = '<h1>Practice done</h1>' +
-        '<div class="big-number">' + Math.round(r.acc * 100) + '<span>%</span></div>' +
-        '<p class="lede">' + (r.loops.length ? r.loops.length + ' loop' + (r.loops.length === 1 ? '' : 's') + ' played. Best loop ' + Math.round(best * 100) + '%. ' : '') +
-        'You finished at ' + r.bpm + ' BPM' + (r.bpm > r.startBpm ? ', up from ' + r.startBpm : '') + '.</p>' +
-        '<p class="muted">' + timingSentence(r) + '</p>';
-      actions = '<button class="btn primary big" data-play="perform" data-bpm="' + r.bpm + '">Play for stars at ' + r.bpm + ' BPM</button>' +
-        '<button class="btn" data-play="practice" data-bpm="' + r.bpm + '">Keep practising</button>';
-    } else {
-      var head = ['Nearly there', 'You’ve got it', 'Great groove', 'Rock solid'][r.stars];
-      var sub = [
-        'Try it a little slower, or use Learn slowly to lock in the pattern.',
-        'Play it again to tighten it up. 80% earns two stars.',
-        r.capped ? 'Play at full speed (' + l.bpm + ' BPM) to earn the third star.' : 'So close. 92% earns three stars.',
-        'That’s as good as it gets. Ready for the next one?'
-      ][r.stars];
-      if (r.stars === 2 && !r.capped && r.bpm < l.bpm) sub = 'So close. 92% at full speed (' + l.bpm + ' BPM) earns three stars.';
-      body = stars(r.stars, 'huge') +
-        '<h1>' + head + '</h1>' +
-        '<div class="big-number">' + Math.round(r.acc * 100) + '<span>%</span></div>' +
-        '<p class="lede">' + sub + '</p>' +
-        (rec.newStars > 0 && nextOpen && r.stars > 0 && next ? '<p class="unlock">New lesson unlocked: ' + esc(next.title) + '</p>' : '') +
-        '<dl class="breakdown">' +
-        '<div><dt>Perfect</dt><dd>' + r.counts.perfect + '</dd></div>' +
-        '<div><dt>Good</dt><dd>' + r.counts.good + '</dd></div>' +
-        '<div><dt>Early or late</dt><dd>' + r.counts.ok + '</dd></div>' +
-        '<div><dt>Missed</dt><dd>' + r.counts.miss + '</dd></div>' +
-        '<div><dt>Extra hits</dt><dd>' + r.counts.extra + '</dd></div>' +
-        '<div><dt>Best run</dt><dd>' + r.maxCombo + '</dd></div>' +
-        '</dl>' +
-        '<p class="muted">' + timingSentence(r) + ' Played at ' + r.bpm + ' BPM.</p>';
-      var faster = Math.min(l.bpm, r.bpm + 5);
-      actions = (nextOpen && r.stars > 0 ? '<button class="btn primary big" data-next>Next lesson: ' + esc(next.title) + '</button>' : '') +
-        '<button class="btn' + (nextOpen && r.stars > 0 ? '' : ' primary big') + '" data-play="perform" data-bpm="' + r.bpm + '">Play again</button>' +
-        (r.bpm < l.bpm && r.stars >= 2 ? '<button class="btn" data-play="perform" data-bpm="' + faster + '">Try at ' + faster + ' BPM</button>' : '') +
-        (r.stars < 2 ? '<button class="btn" data-play="practice" data-bpm="' + Math.max(l.startBpm - 10, Math.min(r.bpm, l.startBpm)) + '">Practice it</button>' : '');
-    }
-
-    root.innerHTML = header() +
-      '<main class="wrap results" style="--wc:' + l.world.color + '">' +
-      '<p class="muted results-lesson">' + esc(l.title) + '</p>' +
-      body +
-      '<div class="actions">' + actions + '<button class="btn ghost" data-back>Back to lesson</button></div>' +
-      '</main>';
-
-    bindGo(root);
-    V.$$('[data-play]', root).forEach(function (b) {
-      b.addEventListener('click', function () {
-        V.audio.ensure();
-        App.go('play', { lessonId: l.id, mode: b.dataset.play, bpm: +(b.dataset.bpm || r.bpm) });
-      });
-    });
-    var n = V.$('[data-next]', root);
-    if (n) n.addEventListener('click', function () { App.go('lesson', { id: next.id }); });
-    V.$('[data-back]', root).addEventListener('click', function () { App.go('lesson', { id: l.id }); });
   };
 
   /* ---------- Your kit: connection, test, mapping, timing, settings ---------- */
@@ -596,7 +402,8 @@
       (V.input.midiSupported ? '<button class="btn primary" data-connect>' + (V.input.hasKit() ? 'Check again' : 'Connect kit') + '</button>' : '') +
       '</section>' +
       '<section class="panel live"><h2>Test your pads</h2><p class="muted">Hit each pad. The matching drum lights up here.</p>' + kitSvg() +
-      '<p class="readout" aria-live="polite">Waiting for a hit</p></section>' +
+      '<p class="readout" aria-live="polite">Waiting for a hit</p>' +
+      '<p class="pedal-readout muted small" aria-live="polite"></p></section>' +
       '<section class="panel map"><h2>Map my kit</h2>' +
       '<p class="muted">If the wrong drum lights up, Veytra can learn your kit. It asks you to hit each pad in turn.</p>' +
       '<div class="row"><button class="btn" data-map' + (V.input.hasKit() ? '' : ' disabled') + '>Map my kit</button>' +
@@ -623,6 +430,8 @@
       segmented('strictness', 'Timing', [['relaxed', 'Relaxed'], ['normal', 'Normal'], ['strict', 'Strict']]) +
       segmented('noteSpeed', 'Note speed', [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']]) +
       segmented('showPads', 'On-screen pads', [['auto', 'When no kit'], ['always', 'Always'], ['never', 'Never']]) +
+      segmented('effects', 'Visual effects', [['auto', 'Auto'], ['full', 'Full'], ['simple', 'Simple']]) +
+      '<p class="muted small">Auto switches to simpler effects by itself if this computer can’t keep the notes smooth.</p>' +
       '<label class="slider"><span>Volume</span><input type="range" name="volume" min="0" max="1" step="0.05" value="' + s.volume + '"></label>' +
       check('metronome', 'Click track') +
       check('backing', 'Backing music') +
@@ -650,6 +459,11 @@
     var offRaw = V.input.onRaw(function (e) {
       readout.textContent = 'Note ' + e.note + ', strength ' + e.vel + (e.lane ? ': ' + V.LANE[e.lane].name :
         V.input.isPedalNote(e.note) ? ': hi-hat pedal (not counted as a hit)' : ': not mapped yet');
+    });
+    // Some kits report how far down the hi-hat pedal is. Showing it tells us whether this one does.
+    var pedalOut = V.$('.pedal-readout', root);
+    var offPedal = V.input.onPedal(function (v) {
+      pedalOut.textContent = 'Hi-hat pedal position: ' + v + ' (0 is one end, 127 the other)';
     });
     var offStatus = V.input.onStatus(function () {
       V.$('.conn', root).innerHTML = connectionHtml();
@@ -767,7 +581,7 @@
     });
 
     return function () {
-      offHit(); offRaw(); offStatus(); stopWizard();
+      offHit(); offRaw(); offStatus(); offPedal(); stopWizard();
       if (outSel && navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {
         navigator.mediaDevices.removeEventListener('devicechange', fillOutputs);
       }
@@ -780,7 +594,7 @@
     var mode = V.store.settings.appSounds;
     if (mode === 'never') return;
     if (mode === 'auto' && h.source === 'midi') return;
-    V.audio.drum(h.lane, null, h.vel, h.note === 46 || h.note === 26); // 46/26 = open hi-hat
+    V.audio.drum(h.lane, null, h.vel, h.open);
   });
   V.input.onStatus(updateKitPills);
 

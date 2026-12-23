@@ -11,40 +11,77 @@
   // Lesson patterns are drum-grid strings, one character per step:
   //   x = hit   R / L = hit with right / left hand   o = open hi-hat   - = rest
   // The string length sets the grid: 4 = quarters, 8 = eighths, 16 = sixteenths, 12 = triplets.
-  V.buildChart = function (lesson) {
+  //
+  // A lesson is laid out one of two ways:
+  //   form: ['A', 'A', 'B']                      a short exercise, one unnamed section
+  //   song: [{ name, bars: [...], chords, feel }] a song with named sections
+  //
+  // opts.section  build just one section of a song (for looping a tricky part)
+  // opts.form     build a custom bar order instead (used by Learn slowly)
+  V.buildChart = function (lesson, opts) {
+    opts = opts || {};
     var bpb = lesson.beatsPerBar || 4;
-    var notes = [];
-    var bars = [];
-    var beat = 0;
-    lesson.form.forEach(function (name) {
-      var pat = lesson.patterns[name];
-      if (!pat) { console.warn('Missing pattern', name, 'in', lesson.id); return; }
-      var lanes = Object.keys(pat).filter(function (k) { return V.LANE[k]; });
-      var steps = clean(pat[lanes[0]]).length;
-      lanes.forEach(function (lane) {
-        var s = clean(pat[lane]);
-        if (s.length !== steps) console.warn('Uneven pattern lengths in', lesson.id, name, lane);
-        for (var i = 0; i < s.length; i++) {
-          var ch = s[i];
-          if (ch === '-' || ch === '.') continue;
-          notes.push({
-            t: beat + i * (bpb / s.length),
-            lane: lane,
-            stick: (ch === 'R' || ch === 'L') ? ch : null,
-            open: ch === 'o'
-          });
-        }
+    var roles = lesson.roles || {};
+    var layout;
+    if (opts.form) {
+      layout = [{ name: '', bars: opts.form, chords: null, feel: null, index: null }];
+    } else if (lesson.song) {
+      layout = lesson.song.map(function (s, i) {
+        return { name: s.name, key: s.key || s.name, bars: s.bars, chords: s.chords, feel: s.feel, melody: s.melody, index: i };
       });
-      bars.push({ start: beat, name: name, steps: steps });
-      beat += bpb;
+      if (opts.section != null && layout[opts.section]) layout = [layout[opts.section]];
+    } else {
+      layout = [{ name: '', bars: lesson.form, chords: lesson.chords, feel: lesson.style || 'eighths', index: null }];
+    }
+
+    var notes = [], bars = [], sections = [];
+    var beat = 0;
+    layout.forEach(function (sec, si) {
+      var startBeat = beat, startBar = bars.length;
+      sec.bars.forEach(function (name, bi) {
+        var pat = lesson.patterns[name];
+        if (!pat) { console.warn('Missing pattern', name, 'in', lesson.id); return; }
+        var lanes = Object.keys(pat).filter(function (k) { return V.LANE[k]; });
+        var steps = clean(pat[lanes[0]]).length;
+        lanes.forEach(function (lane) {
+          var s = clean(pat[lane]);
+          if (s.length !== steps) console.warn('Uneven pattern lengths in', lesson.id, name, lane);
+          for (var i = 0; i < s.length; i++) {
+            var ch = s[i];
+            if (ch === '-' || ch === '.') continue;
+            notes.push({
+              t: beat + i * (bpb / s.length),
+              lane: lane,
+              stick: (ch === 'R' || ch === 'L') ? ch : null,
+              open: ch === 'o',
+              sec: si,
+              bar: bars.length
+            });
+          }
+        });
+        bars.push({
+          start: beat, name: name, steps: steps, sec: si, n: bi, of: sec.bars.length,
+          chord: sec.chords && sec.chords.length ? sec.chords[bi % sec.chords.length] : null,
+          feel: sec.feel || null,
+          role: roles[name] || null,
+          melody: sec.melody ? sec.melody[bi % sec.melody.length] : null
+        });
+        beat += bpb;
+      });
+      sections.push({
+        index: sec.index, name: sec.name || '', key: sec.key || sec.name || '',
+        feel: sec.feel || null, start: startBeat, end: beat, startBar: startBar, bars: bars.length - startBar
+      });
     });
     notes.sort(function (a, b) {
       return (a.t - b.t) || (V.LANES.indexOf(a.lane) - V.LANES.indexOf(b.lane));
     });
-    return { notes: notes, bars: bars, totalBeats: beat, beatsPerBar: bpb };
+    return { notes: notes, bars: bars, sections: sections, totalBeats: beat, beatsPerBar: bpb };
   };
 
   var STRICT = { relaxed: 1.4, normal: 1, strict: 0.75 };
+
+  function tally() { return { perfect: 0, good: 0, ok: 0, miss: 0, extra: 0, offSum: 0, offN: 0 }; }
 
   function Session(opts) {
     var s = V.store.settings;
@@ -53,10 +90,18 @@
     this.bpm = opts.bpm;
     this.startBpm = opts.bpm;
     this.autoSpeed = opts.autoSpeed !== false;
-    this.chart = V.buildChart(this.lesson);
+    // Which part of a song is being played: a section number, or null for all of it.
+    this.section = (this.lesson.song && opts.section != null && this.lesson.song[opts.section]) ? +opts.section : null;
+    var chartOpts = {};
+    if (this.mode === 'learn' && this.lesson.learn) chartOpts.form = this.lesson.learn;
+    else if (this.section != null) chartOpts.section = this.section;
+    this.chart = V.buildChart(this.lesson, chartOpts);
+    this.sections = this.chart.sections;
     this.bpb = this.chart.beatsPerBar;
     this.loopBeats = this.chart.totalBeats;
     this.loops = this.mode === 'practice';
+    // Beginner lessons don't take points off for extra hits.
+    this.gentle = !!(this.lesson.gentle || (this.lesson.world && this.lesson.world.gentle));
 
     var events = V.events();
     this.on = events.on;
@@ -71,6 +116,8 @@
     this.combo = 0;
     this.maxCombo = 0;
     this.wrong = 0;
+    this.laneAgg = {};
+    this.secAgg = this.sections.map(tally);
     this.addLoop();
     if (this.loops) this.addLoop();
 
@@ -100,7 +147,7 @@
       var self = this;
       this.chart.notes.forEach(function (n) {
         self.notes.push({
-          t: n.t + off, lane: n.lane, stick: n.stick, open: n.open,
+          t: n.t + off, lane: n.lane, stick: n.stick, open: n.open, sec: n.sec,
           loop: k, judged: null, offset: null, judgedAt: 0, scheduled: false
         });
       });
@@ -113,6 +160,17 @@
       return this.baseBeat + (perf - this.basePerf) / this.msPerBeat();
     },
     perfAtBeat: function (b) { return this.basePerf + (b - this.baseBeat) * this.msPerBeat(); },
+
+    // Position inside the song (or inside the loop when practising), 0 .. loopBeats.
+    songBeat: function (beat) {
+      if (this.loops) return ((beat % this.loopBeats) + this.loopBeats) % this.loopBeats;
+      return V.clamp(beat, 0, this.loopBeats);
+    },
+    sectionAt: function (beat) {
+      var b = this.songBeat(beat);
+      for (var i = this.sections.length - 1; i >= 0; i--) if (b >= this.sections[i].start) return i;
+      return 0;
+    },
 
     start: function () {
       V.audio.ensure();
@@ -143,8 +201,20 @@
     },
 
     progress: function (now) {
-      if (this.loops) return ((this.beatAt(now) % this.loopBeats) + this.loopBeats) % this.loopBeats / this.loopBeats;
-      return V.clamp(this.beatAt(now) / this.loopBeats, 0, 1);
+      return this.songBeat(this.beatAt(now)) / this.loopBeats;
+    },
+
+    // Every judged note is counted three ways: for its loop, its drum and its part of the song.
+    count: function (n, grade, offset) {
+      var lane = this.laneAgg[n.lane] || (this.laneAgg[n.lane] = tally());
+      var sec = this.secAgg[n.sec];
+      this.loopAgg[n.loop][grade]++;
+      lane[grade]++;
+      if (sec) sec[grade]++;
+      if (offset != null) {
+        lane.offSum += offset; lane.offN++;
+        if (sec) { sec.offSum += offset; sec.offN++; }
+      }
     },
 
     /* ---------- per-frame update ---------- */
@@ -171,7 +241,7 @@
           if (!n.judged && (lateBeat - n.t) * mspb > self.win.ok) {
             n.judged = 'miss';
             n.judgedAt = now;
-            self.loopAgg[n.loop].miss++;
+            self.count(n, 'miss');
             self.combo = 0;
             self._emit('judge', { note: n, lane: n.lane, grade: 'miss' });
           }
@@ -193,7 +263,7 @@
         if (pending) continue;
         this.loopDone[k] = true;
         var a = this.loopAgg[k];
-        var acc = accuracy(a);
+        var acc = accuracy(a, this.gentle);
         this.loopResults.push({ loop: k, acc: acc, bpm: this.bpm });
         var info = { loop: k, acc: acc, bpm: this.bpm, sped: false, atTarget: this.bpm >= this.lesson.bpm };
         if (this.autoSpeed && acc >= 0.9 && this.bpm < this.lesson.bpm) {
@@ -230,7 +300,7 @@
             if (clickOn) A.click(when, inBar === 0);
           }
           if (b >= 0 && musicMode && s.backing && (this.loops || b < this.loopBeats)) {
-            V.backing.step(this.lesson, b, when, mspb / 1000, this.bpb, this.loopBeats);
+            V.band.step(this.chart, this.songBeat(b), when, mspb / 1000);
           }
         }
         this.schedBeat += 0.5;
@@ -240,7 +310,10 @@
           var n = this.notes[i];
           if (n.scheduled || n.t >= horizon) continue;
           n.scheduled = true;
-          A.drum(n.lane, A.perfToCtx(this.perfAtBeat(n.t)), 100, n.open);
+          // A little light and shade, so the demo sounds like a drummer and not a machine.
+          var onBeat = Math.abs(n.t - Math.round(n.t)) < 1e-6;
+          var vel = V.LANE[n.lane].cymbal ? (onBeat ? 100 : 74) : (n.lane === 'kick' ? 112 : 106);
+          A.drum(n.lane, A.perfToCtx(this.perfAtBeat(n.t)), vel, n.open);
         }
       }
     },
@@ -267,7 +340,7 @@
         best.judged = grade;
         best.offset = bestD;
         best.judgedAt = performance.now();
-        this.loopAgg[best.loop][grade]++;
+        this.count(best, grade, bestD);
         this.offsets.push(bestD);
         this.combo++;
         this.maxCombo = Math.max(this.maxCombo, this.combo);
@@ -275,6 +348,9 @@
       } else {
         var loop = this.loops ? Math.floor(Math.max(0, beat) / this.loopBeats) : 0;
         if (this.loopAgg[loop]) this.loopAgg[loop].extra++;
+        (this.laneAgg[h.lane] || (this.laneAgg[h.lane] = tally())).extra++;
+        var sec = this.secAgg[this.sectionAt(beat)];
+        if (sec) sec.extra++;
         this._emit('judge', { lane: h.lane, grade: 'extra' });
       }
     },
@@ -289,7 +365,7 @@
       if (n) {
         n.judged = 'perfect';
         n.judgedAt = performance.now();
-        this.loopAgg[n.loop].perfect++;
+        this.count(n, 'perfect');
         this._emit('judge', { note: n, lane: h.lane, grade: 'learn' });
         if (g.notes.every(function (x) { return x.judged; }) && this.paused) {
           this.basePerf = performance.now();
@@ -315,29 +391,56 @@
     },
 
     result: function () {
+      var gentle = this.gentle;
       var c = { perfect: 0, good: 0, ok: 0, miss: 0, extra: 0 };
       this.loopAgg.forEach(function (a) { Object.keys(c).forEach(function (k) { c[k] += a[k]; }); });
       var total = c.perfect + c.good + c.ok + c.miss;
-      var acc = accuracy(c);
+      var acc = accuracy(c, gentle);
       var stars = acc >= 0.92 ? 3 : acc >= 0.8 ? 2 : acc >= 0.6 ? 1 : 0;
       var capped = false;
       if (this.mode === 'perform' && this.bpm < this.lesson.bpm && stars > 2) { stars = 2; capped = true; }
+      // A run of one part of a song is practice for that part; stars come from the whole song.
+      if (this.section != null) stars = 0;
       var sorted = this.offsets.slice().sort(function (a, b) { return a - b; });
       var median = sorted.length ? sorted[Math.floor(sorted.length / 2)] : 0;
       var mean = sorted.length ? sorted.reduce(function (s, x) { return s + x; }, 0) / sorted.length : 0;
+
+      var laneAgg = this.laneAgg;
+      var lanes = V.LANES.filter(function (l) { return laneAgg[l]; }).map(function (l) {
+        return part(laneAgg[l], gentle, { lane: l });
+      });
+      var secAgg = this.secAgg;
+      var sections = this.sections.map(function (s, i) {
+        return part(secAgg[i], gentle, { index: s.index, name: s.name, key: s.key });
+      });
+
       return {
         mode: this.mode, lessonId: this.lesson.id, bpm: this.bpm, startBpm: this.startBpm,
-        acc: acc, stars: stars, capped: capped, counts: c, total: total,
+        acc: acc, stars: stars, capped: capped, counts: c, total: total, gentle: gentle,
         maxCombo: this.maxCombo, meanOffset: mean, medianOffset: median, hitsTimed: sorted.length,
-        wrong: this.wrong, loops: this.loopResults.slice()
+        wrong: this.wrong, loops: this.loopResults.slice(),
+        section: this.section, lanes: lanes, sections: sections
       };
     }
   };
 
-  function accuracy(c) {
+  function part(a, gentle, extra) {
+    var out = {
+      acc: accuracy(a, gentle),
+      total: a.perfect + a.good + a.ok + a.miss,
+      counts: { perfect: a.perfect, good: a.good, ok: a.ok, miss: a.miss, extra: a.extra },
+      meanOffset: a.offN ? a.offSum / a.offN : 0,
+      hitsTimed: a.offN
+    };
+    Object.keys(extra).forEach(function (k) { out[k] = extra[k]; });
+    return out;
+  }
+
+  function accuracy(c, gentle) {
     var total = c.perfect + c.good + c.ok + c.miss;
     if (!total) return 0;
-    return V.clamp((c.perfect + 0.75 * c.good + 0.4 * c.ok - 0.25 * c.extra) / total, 0, 1);
+    var penalty = gentle ? 0 : 0.25 * c.extra;
+    return V.clamp((c.perfect + 0.75 * c.good + 0.4 * c.ok - penalty) / total, 0, 1);
   }
 
   V.Session = Session;

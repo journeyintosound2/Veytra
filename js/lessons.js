@@ -11,6 +11,17 @@
  *   form:     the order the bars are played in.
  *   bpm:      full speed (needed for the third star). startBpm: where practice starts.
  *   chords:   optional backing chords, one per bar. style: eighths | pulse | dance | half.
+ *
+ * A lesson can be a whole song instead of a short exercise. Leave out form and write
+ *   song:     the sections in order. Each has a name, its bars, its chords (one per bar,
+ *             repeating if there are fewer) and a feel: intro | verse | chorus | ending.
+ *             A chorus can have a melody: one list per bar of eight notes (MIDI numbers, 0 = rest).
+ *             Sections that share a key ('verse') are the same part played again.
+ *   learn:    the bar order for Learn slowly, so it covers each new bar without the repeats.
+ *   practice: which section Practice loops unless the player picks another.
+ *   roles:    what a bar is for. fill = the band drops out and leaves room; end = the last hit.
+ *
+ * gentle: true on a world or a lesson means extra hits don't take points off.
  */
 (function (V) {
   var ROCK = { hihat: 'xxxxxxxx', snare: '--x---x-', kick: 'x---x---' };
@@ -19,9 +30,23 @@
   var TOM_FILL_16 = { snare: 'RLRL------------', tom1: '----RLRL--------', tom2: '--------RLRL----', tom3: '------------RLRL', kick: 'x---------------' };
   var FINISH = { crash: 'x---', kick: 'x---' };
 
+  // The tune the band plays over the chorus of "Your first rock beat".
+  var CHORUS_TUNE = [
+    [72, 0, 77, 0, 72, 0, 69, 0],
+    [76, 0, 0, 72, 76, 0, 0, 0],
+    [74, 0, 79, 0, 74, 0, 71, 0],
+    [72, 0, 0, 76, 0, 72, 69, 0],
+    [72, 0, 77, 0, 72, 0, 69, 0],
+    [76, 0, 0, 79, 0, 76, 0, 0],
+    [74, 0, 79, 0, 83, 0, 79, 0],
+    [74, 0, 0, 0, 71, 0, 74, 0]
+  ];
+  var VERSE_CHORDS = ['C', 'G', 'Am', 'F'];
+  var CHORUS_CHORDS = ['F', 'C', 'G', 'Am', 'F', 'C', 'G', 'G'];
+
   V.WORLDS = [
     {
-      id: 'kit', title: 'Meet the kit', color: '#FFD23F',
+      id: 'kit', title: 'Meet the kit', color: '#FFD23F', gentle: true,
       blurb: 'Find every drum, then play your first steady beats.',
       lessons: [
         {
@@ -89,7 +114,7 @@
       ]
     },
     {
-      id: 'grooves', title: 'First grooves', color: '#FF4F79',
+      id: 'grooves', title: 'First grooves', color: '#FF4F79', gentle: true,
       blurb: 'Hands and feet together. This is where it starts to sound like a band.',
       lessons: [
         {
@@ -107,14 +132,37 @@
         {
           id: 'rock-beat', title: 'Your first rock beat', bpm: 85, startBpm: 60,
           steps: [
-            'Start with the hi-hat and snare from the last lesson.',
-            'Add the kick on 1 and 3.',
-            'If it feels tricky, use Learn slowly. The notes wait for you.'
+            'This is your first whole song. It starts with the hi-hat, then your left hand joins in on the snare.',
+            'In the verse, add the kick on 1 and 3. That is the rock beat.',
+            'Just before the chorus there is a fill: four snare hits, right left right left.',
+            'Start each chorus with a crash and the kick together, then carry on with the beat.'
           ],
-          tip: 'This beat powers thousands of songs. Once it feels easy, try it with your eyes closed.',
-          patterns: { A: ROCK },
-          form: ['A', 'A', 'A', 'A', 'A', 'A', 'A', 'A'],
-          chords: ['C', 'G', 'Am', 'F']
+          tip: 'The bar along the top shows where you are in the song. If one part trips you up, practise just that part on its own.',
+          patterns: {
+            hats: { hihat: 'xxxxxxxx' },
+            hands: { hihat: 'xxxxxxxx', snare: '--x---x-' },
+            groove: ROCK,
+            fill: { hihat: 'xxxx----', snare: '--x-RLRL', kick: 'x---x---' },
+            crash: ROCK_CRASH,
+            end: FINISH
+          },
+          song: [
+            { name: 'Intro', key: 'intro', feel: 'intro', chords: ['C', 'C', 'F', 'G'],
+              bars: ['hats', 'hats', 'hands', 'hands'] },
+            { name: 'Verse 1', key: 'verse', feel: 'verse', chords: VERSE_CHORDS,
+              bars: ['groove', 'groove', 'groove', 'groove', 'groove', 'groove', 'groove', 'fill'] },
+            { name: 'Chorus 1', key: 'chorus', feel: 'chorus', chords: CHORUS_CHORDS, melody: CHORUS_TUNE,
+              bars: ['crash', 'groove', 'groove', 'groove', 'groove', 'groove', 'groove', 'groove'] },
+            { name: 'Verse 2', key: 'verse', feel: 'verse', chords: VERSE_CHORDS,
+              bars: ['groove', 'groove', 'groove', 'groove', 'groove', 'groove', 'groove', 'fill'] },
+            { name: 'Chorus 2', key: 'chorus', feel: 'chorus', chords: CHORUS_CHORDS, melody: CHORUS_TUNE,
+              bars: ['crash', 'groove', 'groove', 'groove', 'groove', 'groove', 'groove', 'groove'] },
+            { name: 'Ending', key: 'ending', feel: 'ending', chords: ['C', 'G', 'F', 'C'],
+              bars: ['crash', 'groove', 'groove', 'end'] }
+          ],
+          learn: ['hats', 'hands', 'groove', 'groove', 'fill', 'crash', 'groove', 'end'],
+          practice: 1,
+          roles: { fill: 'fill', end: 'end' }
         },
         {
           id: 'extra-kick', title: 'Extra kick', bpm: 85, startBpm: 60,
@@ -297,6 +345,16 @@
     return !!(p && p.stars > 0);
   };
   V.nextLesson = function (lesson) { return V.LESSONS[lesson.index + 1] || null; };
+
+  // Every bar of a lesson in playing order, whether it is a short exercise or a song.
+  V.lessonBars = function (lesson) {
+    if (!lesson.song) return lesson.form.slice();
+    return lesson.song.reduce(function (all, s) { return all.concat(s.bars); }, []);
+  };
+  // How long one play-through lasts at full speed, in seconds (without the count-in).
+  V.lessonSeconds = function (lesson) {
+    return V.lessonBars(lesson).length * (lesson.beatsPerBar || 4) * 60 / lesson.bpm;
+  };
 
   // Special exercise for "Check my timing".
   V.CALIBRATION = {

@@ -26,3 +26,17 @@ Last updated: 12 Oct 2026
 2. Native iPad wrapper.
 3. MIDI keyboard / piano track on the same engine.
 4. Velocity/accent lessons, a lesson editor, practice streaks.
+
+## Upgrade, stage 1 (23 Dec 2026)
+Plan: five stages, each played on the real kit before the next starts. 1 one outstanding lesson, 2 practice tools and every screen, 3 full course of about 40 lessons, 4 daily goal, streaks and badges, 5 the family's own audio tracks (kept on the computer, never pushed to GitHub).
+
+Stage 1 changes:
+- Lessons can be songs: `song` is a list of named sections, each with bars, chords and a feel. `buildChart` turns either format into notes, bars and sections. "Your first rock beat" is now a 40-bar song (about 1 min 53 s at 85 BPM).
+- The engine counts every note three ways: per loop, per drum and per section. Results show each drum and each part, one coach tip, and "Practise this bit" for the weakest part. `Session` takes a `section` to loop one part; a single part never earns stars.
+- `gentle: true` on a world or lesson means extra hits cost nothing. Set on the first two worlds.
+- Drums are recordings from Virtuosity Drums (CC0), 28 MP3s, about 660 KB, with 2 to 4 loudness layers per drum. Synthesised drums remain as the fallback. Recordings have their own service-worker cache.
+- Backing band moved to `js/band.js`: bass, electric piano, pad, lead and shaker, arranged per section.
+- Play screen: notes and stage are pre-drawn pictures, song bar across the top, timing meter under the strike line, Early and Late in their own colours with the word. `effects` setting (auto, full, simple); auto drops to simple if frames run slow.
+- Hi-hat pedal position (controller 4) is read and shown on Your kit but not yet used, because the Turbo's behaviour is unconfirmed.
+
+Not yet verified on real hardware: timing feel, loudness balance by ear, frame rate on the old MacBook.

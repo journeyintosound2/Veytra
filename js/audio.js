@@ -1,7 +1,11 @@
 'use strict';
 /*
- * Audio: synthesised drums (no samples, so nothing to license), metronome
- * and a simple backing band. Everything is scheduled on the Web Audio clock.
+ * Audio: a recorded drum kit (with synthesised drums as the fallback while it
+ * loads, or if it can't), and the metronome. The backing band is in band.js.
+ * Everything is scheduled on the Web Audio clock.
+ *
+ * The drum recordings in sounds/kit come from Virtuosity Drums by Versilian
+ * Studios, released under Creative Commons 0. See sounds/kit/CREDITS.md.
  */
 (function (V) {
   var A = V.audio = {
@@ -52,9 +56,10 @@
         });
         this.buses.drums.gain.value = 0.9;
         this.buses.click.gain.value = 0.55;
-        this.buses.music.gain.value = 0.45;
+        this.buses.music.gain.value = 0.34;
         this.noise = makeNoise(c);
         if (V.store.settings.audioOutput) this.applyOutput();
+        this.loadKit();
       }
       if (this.ctx.state === 'suspended') this.ctx.resume();
       return this.ctx;
@@ -142,11 +147,70 @@
       return perfMs / 1000 + this._offset;
     },
 
+    /* ---------- The recorded kit ---------- */
+    kit: { bufs: {}, turn: {}, loaded: 0, total: 0, state: 'idle' },   // state: idle | loading | ready | failed
+
+    loadKit: function () {
+      var kit = this.kit, c = this.ctx, self = this;
+      if (kit.state !== 'idle' || !c || !window.fetch) return;
+      kit.state = 'loading';
+      var names = [];
+      Object.keys(KIT).forEach(function (k) {
+        KIT[k].layers.forEach(function (layer) { layer.forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); }); });
+      });
+      kit.total = names.length;
+      Promise.all(names.map(function (name) {
+        return fetch('sounds/kit/' + name + '.mp3')
+          .then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+          .then(function (data) { return decode(c, data); })
+          .then(function (buf) { kit.bufs[name] = { buf: buf, at: onset(buf) }; kit.loaded++; })
+          .catch(function () { /* that sound stays synthesised */ });
+      })).then(function () {
+        kit.state = kit.loaded ? 'ready' : 'failed';
+        self.kitEvents.emit(kit.state);
+      });
+    },
+    kitEvents: V.emitter(),
+
+    // Plays a recorded hit. Returns false if that drum isn't loaded, so the caller can synthesise it.
+    sample: function (lane, t, v, open) {
+      var def = KIT[lane === 'hihat' && open ? 'hihatOpen' : lane];
+      if (!def) return false;
+      var n = def.layers.length;
+      var layer = def.layers[Math.min(n - 1, Math.floor(Math.pow(v, 0.9) * n))];
+      var kit = this.kit;
+      var turn = kit.turn[lane] = ((kit.turn[lane] || 0) + 1) % 64;   // take turns between takes of the same hit
+      var s = kit.bufs[layer[turn % layer.length]] || kit.bufs[layer[0]];
+      if (!s) return false;
+      var c = this.ctx;
+      var src = c.createBufferSource();
+      src.buffer = s.buf;
+      if (def.rate) src.playbackRate.value = def.rate;
+      var g = c.createGain();
+      g.gain.value = def.gain * (0.3 + 0.7 * v * v) * (0.96 + Math.random() * 0.08);
+      src.connect(g);
+      g.connect(this.buses.drums);
+      src.start(t, s.at);
+      if (lane === 'hihat') {
+        // Closing the hi-hat stops an open one ringing, as it does on a real kit.
+        var ringing = this._openHat;
+        if (ringing) {
+          ringing.gain.cancelScheduledValues(t);
+          ringing.gain.setValueAtTime(ringing.gain.value, t);
+          ringing.gain.linearRampToValueAtTime(0, t + 0.05);
+          this._openHat = null;
+        }
+        if (open) this._openHat = g;
+      }
+      return true;
+    },
+
     drum: function (lane, when, vel, open) {
       var c = this.ensure();
       if (!c) return;
       var t = Math.max(when == null ? c.currentTime : when, c.currentTime);
       var v = V.clamp((vel == null ? 100 : vel) / 127, 0.15, 1);
+      if (this.sample(lane, t, v, open)) return;
       var out = this.buses.drums;
       switch (lane) {
         case 'kick': kick(c, out, t, v); break;
@@ -172,45 +236,6 @@
       if (!c) return;
       var t = Math.max(when, c.currentTime);
       tone(c, this.buses.click, t, 'triangle', accent ? 1760 : 1320, accent ? 1760 : 1320, accent ? 0.7 : 0.45, 0.045);
-    },
-
-    bass: function (when, midi, dur, level) {
-      var c = this.ctx;
-      var t = Math.max(when, c.currentTime);
-      var o = c.createOscillator();
-      o.type = 'sawtooth';
-      o.frequency.value = mtof(midi);
-      var f = c.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.setValueAtTime(900, t);
-      f.frequency.exponentialRampToValueAtTime(260, t + dur);
-      f.Q.value = 2;
-      var g = c.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(level || 0.4, t + 0.008);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-      o.connect(f); f.connect(g); g.connect(this.buses.music);
-      o.start(t); o.stop(t + dur + 0.05);
-    },
-
-    chord: function (when, midis, dur, level) {
-      var c = this.ctx;
-      var t = Math.max(when, c.currentTime);
-      var self = this;
-      midis.forEach(function (m, i) {
-        [-6, 6].forEach(function (det) {
-          var o = c.createOscillator();
-          o.type = 'triangle';
-          o.frequency.value = mtof(m);
-          o.detune.value = det + i;
-          var g = c.createGain();
-          g.gain.setValueAtTime(0.0001, t);
-          g.gain.exponentialRampToValueAtTime((level || 0.06), t + 0.02);
-          g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-          o.connect(g); g.connect(self.buses.music);
-          o.start(t); o.stop(t + dur + 0.05);
-        });
-      });
     }
   };
 
@@ -219,6 +244,38 @@
     navigator.mediaDevices.addEventListener('devicechange', function () {
       if (A.ctx && V.store.settings.audioOutput) A.applyOutput();
     });
+  }
+
+  // Which recordings play for each drum. Each inner list is one loudness layer, soft to loud,
+  // and holds one or more takes of the same hit. The middle tom is the high tom tuned down.
+  var KIT = {
+    kick:      { gain: 0.6, layers: [['kick-1'], ['kick-2'], ['kick-3', 'kick-4']] },
+    snare:     { gain: 0.5,  layers: [['snare-1'], ['snare-2'], ['snare-3'], ['snare-4', 'snare-5']] },
+    hihat:     { gain: 0.32,  layers: [['hihat-1', 'hihat-2'], ['hihat-3', 'hihat-4'], ['hihat-5', 'hihat-6']] },
+    hihatOpen: { gain: 0.32,  layers: [['hihat-open-1'], ['hihat-open-2']] },
+    tom1:      { gain: 0.55, layers: [['tom-high-1'], ['tom-high-2'], ['tom-high-3']] },
+    tom2:      { gain: 0.58,  layers: [['tom-high-1'], ['tom-high-2'], ['tom-high-3']], rate: 0.8 },
+    tom3:      { gain: 0.58,  layers: [['tom-low-1'], ['tom-low-2'], ['tom-low-3']] },
+    crash:     { gain: 0.36, layers: [['crash-1'], ['crash-2']] },
+    ride:      { gain: 0.32,  layers: [['ride-1'], ['ride-2', 'ride-3']] }
+  };
+
+  function decode(c, data) {
+    return new Promise(function (resolve, reject) {
+      var p = c.decodeAudioData(data, resolve, reject);   // callback form for older browsers
+      if (p && p.catch) p.catch(reject);
+    });
+  }
+
+  // Where the hit really starts, in seconds. Skipping any silence an encoder
+  // added keeps a recorded drum as immediate as a synthesised one.
+  function onset(buf) {
+    var d = buf.getChannelData(0);
+    var limit = Math.min(d.length, Math.floor(buf.sampleRate * 0.08));
+    for (var i = 0; i < limit; i++) {
+      if (d[i] > 0.02 || d[i] < -0.02) return Math.max(0, i / buf.sampleRate - 0.001);
+    }
+    return 0;
   }
 
   // Untouched below 0.8, then eases toward full scale instead of clipping hard.
@@ -288,47 +345,7 @@
     noiseHit(c, out, t, 0.06 * v, 0.05, 'bandpass', f * 4, 1);
   }
 
-  /* ---------- Backing band ---------- */
-  var NOTE_IDX = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
+  // Shared with band.js.
+  A.noiseHit = function (out, t, peak, decay, type, freq, q) { noiseHit(A.ctx, out, t, peak, decay, type, freq, q); };
 
-  function parseChord(name) {
-    var m = /^([A-G](?:#|b)?)(m?)/.exec(name || 'C');
-    var root = NOTE_IDX[m ? m[1] : 'C'];
-    var minor = !!(m && m[2] === 'm');
-    var bass = 40 + ((root - 4 + 12) % 12);        // E2..D#3
-    var voices = [root, root + (minor ? 3 : 4), root + 7].map(function (n) {
-      var midi = 60 + n;
-      while (midi > 70) midi -= 12;
-      return midi;
-    });
-    return { bass: bass, voices: voices };
-  }
-
-  V.backing = {
-    // Called for every half-beat (eighth note) from beat 0 onwards.
-    step: function (lesson, beat, when, secPerBeat, beatsPerBar, loopBeats) {
-      if (!lesson.chords || !lesson.chords.length || !A.ctx) return;
-      var inLoop = ((beat % loopBeats) + loopBeats) % loopBeats;
-      var bar = Math.floor(inLoop / beatsPerBar);
-      var bb = inLoop - bar * beatsPerBar; // beat within bar, 0, 0.5, 1 ...
-      var ch = parseChord(lesson.chords[bar % lesson.chords.length]);
-      var on = Math.abs(bb - Math.round(bb)) < 1e-6;
-      switch (lesson.style || 'eighths') {
-        case 'dance':
-          if (!on) { A.bass(when, ch.bass + 12, secPerBeat * 0.4, 0.42); A.chord(when, ch.voices, secPerBeat * 0.35, 0.05); }
-          break;
-        case 'pulse':
-          if (bb === 0 || bb === 1.5 || bb === 2) A.bass(when, ch.bass, secPerBeat * 0.8, 0.42);
-          if (bb === 1 || bb === 3) A.chord(when, ch.voices, secPerBeat * 0.45, 0.06);
-          break;
-        case 'half':
-          if (bb === 0 || bb === 1.5) A.bass(when, ch.bass, secPerBeat * 1.2, 0.42);
-          if (bb === 0) A.chord(when, ch.voices, secPerBeat * beatsPerBar * 0.95, 0.045);
-          break;
-        default: // eighths
-          A.bass(when, ch.bass, secPerBeat * 0.42, on ? 0.4 : 0.28);
-          if (bb === 0) A.chord(when, ch.voices, secPerBeat * beatsPerBar * 0.95, 0.04);
-      }
-    }
-  };
 })(window.V);

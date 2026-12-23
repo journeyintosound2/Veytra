@@ -58,6 +58,24 @@ window.V = window.V || {};
     };
   };
 
+  // Colours for timing feedback. Each always appears with its word, never on its own.
+  V.GRADE = {
+    perfect: { text: 'Perfect', color: '#FFD76A' },
+    good:    { text: 'Good',    color: '#F2F0FA' },
+    early:   { text: 'Early',   color: '#FFA347' },
+    late:    { text: 'Late',    color: '#B49CFF' },
+    miss:    { text: 'Miss',    color: '#FF6B6B' }
+  };
+
+  // Simpler visuals for slower computers. "auto" switches down by itself if frames run slow.
+  V.slow = false;
+  V.simpleFx = function () {
+    var e = V.store.settings.effects;
+    if (e === 'simple') return true;
+    if (e === 'full') return false;
+    return V.slow || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  };
+
   V.laneList = function (lanes) {
     var names = lanes.map(function (l) { return V.LANE[l].name.toLowerCase(); });
     if (names.length <= 1) return names.join('');

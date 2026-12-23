@@ -21,15 +21,22 @@
     // The hi-hat pedal "chick" (PEDAL_NOTE) is left out on purpose so pressing the pedal isn't a hit.
   };
   var PEDAL_NOTE = 44;
+  // Two ways a kit can say the hi-hat is open: its own note numbers, or a separate
+  // pedal-position message (controller 4) alongside one shared hi-hat note.
+  var OPEN_HAT_NOTES = { 46: true, 26: true };
+  var PEDAL_CC = 4;
 
   var hits = V.emitter();
   var raw = V.emitter();
   var status = V.emitter();
+  var pedal = V.emitter();
 
   var input = V.input = {
     onHit: hits.on,
     onRaw: raw.on,
     onStatus: status.on,
+    onPedal: pedal.on,
+    pedalPos: null,         // last hi-hat pedal position (0-127), or null if the kit has never sent one
     defaultMap: GM_MAP,
     midiSupported: typeof navigator.requestMIDIAccess === 'function',
     state: 'idle',          // idle | connecting | ready | denied | unsupported
@@ -43,14 +50,22 @@
     laneForNote: function (n) { return this.isPedalNote(n) ? null : this.map()[n] || null; },
     hasKit: function () { return this.state === 'ready' && this.devices.length > 0; },
 
+    // Is this hi-hat hit an open one? Only the note number decides for now. The pedal
+    // position is recorded and shown on the Your kit page, but not used until we have
+    // seen which way round this kit sends it.
+    isOpenHat: function (lane, note) {
+      return lane === 'hihat' && !!OPEN_HAT_NOTES[note];
+    },
+
     emitHit: function (lane, vel, t, source, note) {
       this.lastSource = source;
-      hits.emit({ lane: lane, vel: vel, t: t, source: source, note: note });
+      hits.emit({ lane: lane, vel: vel, t: t, source: source, note: note, open: this.isOpenHat(lane, note) });
     },
 
     handleMidi: function (bytes, ts) {
       if (!bytes || bytes.length < 3) return;
       var cmd = bytes[0] & 0xf0;
+      if (cmd === 0xb0 && bytes[1] === PEDAL_CC) { this.pedalPos = bytes[2]; pedal.emit(bytes[2]); return; }
       if (cmd !== 0x90 || bytes[2] === 0) return; // only note-on with velocity
       var now = performance.now();
       // MIDI timestamps share performance.now()'s clock; fall back if missing or odd.

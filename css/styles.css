@@ -269,10 +269,26 @@ body[data-screen="play"] { overflow: hidden; }
 .hud-tempo output { font-family: var(--display); font-weight: 700; font-size: 15px; min-width: 4.8em; text-align: center; }
 .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--muted); margin-left: 6px; }
 .toggle input { accent-color: var(--kick); width: 18px; height: 18px; }
-.hud-score .acc { font-family: var(--display); font-weight: 900; font-size: 22px; color: var(--bronze); min-width: 3.2em; display: inline-block; text-align: right; }
+.hud-score { display: grid; justify-items: end; line-height: 1.1; min-width: 4.2em; }
+.hud-score .acc { font-family: var(--display); font-weight: 900; font-size: 22px; color: var(--bronze); font-variant-numeric: tabular-nums; }
+.hud-score .acc-label { color: var(--muted); font-size: 12px; font-weight: 700; }
 .hud-pads[aria-pressed="true"] { background: var(--riser-2); }
-.progress { height: 4px; background: var(--riser); }
-.progress-fill { height: 100%; background: var(--bronze); transform-origin: left; transform: scaleX(0); }
+/* The song bar: one block per part of the song. It fills as you play, and the part you are in is lit. */
+.songbar { display: flex; gap: 4px; padding: 0 14px 8px; }
+.songbar .part {
+  position: relative; min-width: 0; height: 26px; border-radius: 8px; overflow: hidden;
+  background: var(--riser); display: grid; place-items: center;
+}
+.songbar .part-fill { position: absolute; inset: 0; background: rgba(232, 176, 75, 0.38); transform-origin: left; transform: scaleX(0); }
+.songbar .part-name {
+  position: relative; padding: 0 6px; font-size: 13px; font-weight: 700; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%;
+}
+.songbar .part.now { box-shadow: inset 0 0 0 2px var(--bronze); }
+.songbar .part.now .part-name { color: var(--head); }
+.songbar.plain { gap: 0; padding: 0; }
+.songbar.plain .part { height: 5px; border-radius: 0; box-shadow: none; }
+.songbar.plain .part-fill { background: var(--bronze); }
 .stage { flex: 1; position: relative; min-height: 0; }
 .stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .touchpads {
@@ -302,6 +318,23 @@ body[data-screen="play"] { overflow: hidden; }
 .breakdown dt { color: var(--muted); font-size: 13px; }
 .breakdown dd { margin: 0; font-family: var(--display); font-weight: 700; font-size: 24px; }
 .actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }
+.coach { background: var(--riser); border-radius: 14px; padding: 14px 18px; max-width: 60ch; font-size: 18px; text-align: left; margin-top: 6px; }
+.coach strong { color: var(--bronze); }
+.report { display: grid; gap: 12px; width: min(880px, 100%); margin: 10px 0 4px; text-align: left; align-items: start; }
+@media (min-width: 760px) { .report { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); } }
+.score-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.score-row { display: grid; grid-template-columns: 6.2rem 1fr 3.2rem; gap: 4px 10px; align-items: center; }
+.score-name { font-weight: 700; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.score-name i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); flex: none; }
+.score-bar { height: 12px; border-radius: 6px; background: var(--stage); overflow: hidden; }
+.score-bar span { display: block; height: 100%; border-radius: 6px; background: var(--c); }
+.score-val { font-family: var(--display); font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.score-note { grid-column: 2 / -1; font-size: 13px; min-height: 0; margin-top: -4px; }
+.score-note:empty { display: none; }
+.lean { color: var(--c); font-weight: 700; }
+.score-row.weak .score-name { color: var(--bronze); }
+.parts { margin: 0; }
+.song-map li strong { margin-right: 4px; }
 
 /* Your kit */
 .kit h1 { margin-bottom: 18px; }

@@ -1,25 +1,39 @@
 'use strict';
-/* The note highway: notes fall toward the strike line; hit them as they land. */
+/*
+ * The note highway: notes fall toward the strike line; hit them as they land.
+ *
+ * Anything that doesn't change from frame to frame (lanes, pad outlines, labels,
+ * the notes themselves) is drawn once into off-screen pictures and then stamped
+ * on each frame, so it stays smooth on older computers.
+ */
 (function (V) {
   var SPEED_MS = { slow: 3000, normal: 2300, fast: 1700 };
   var DISPLAY = '"Unbounded", ui-rounded, system-ui, sans-serif';
   var BODY = '"Atkinson Hyperlegible", system-ui, sans-serif';
+  var HEAD = '#F2F0FA', MUTED = '#A9A3CF', GOLD = '#E8B04B', MISSED = '#5B5585';
 
   function Highway(canvas, session) {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.session = session;
     this.flash = {};      // lane -> perf time of last hit
-    this.popups = [];
-    this.hint = null;     // learn-mode prompt
+    this.popups = [];     // feedback words
+    this.bursts = [];     // rings where notes were hit
+    this.sparks = [];
+    this.ticks = [];      // recent hits on the timing meter
     this.banner = null;   // {text, t0}
+    this.simple = V.simpleFx();
+    this.lastFrame = 0;
+    this.frameMs = 16;
+    this.frames = 0;
     this.resize();
   }
 
   Highway.prototype = {
     resize: function () {
       var r = this.canvas.getBoundingClientRect();
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      var dpr = Math.min(window.devicePixelRatio || 1, this.simple ? 1 : 2);
+      this.dpr = dpr;
       this.w = Math.max(1, r.width);
       this.h = Math.max(1, r.height);
       this.canvas.width = Math.round(this.w * dpr);
@@ -27,184 +41,390 @@
       this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       var maxW = Math.min(this.w - 72, 820);
       this.laneW = maxW / V.HIGHWAY_LANES.length;
+      this.hwW = maxW;
       this.x0 = (this.w - maxW) / 2;
-      this.hitY = this.h - Math.max(56, this.h * 0.12);
-      this.topY = 8;
+      var below = V.clamp(this.h * 0.17, 84, 124);
+      this.hitY = this.h - below;
+      this.topY = 0;
+      this.noteH = V.clamp(Math.round(this.laneW * 0.24), 16, 26);
+      this.meter = below >= 84 && this.session.mode !== 'learn' && this.session.mode !== 'listen';
+      this.build();
     },
 
     laneX: function (lane) {
-      var i = V.HIGHWAY_LANES.indexOf(lane);
-      return this.x0 + this.laneW * i;
+      return this.x0 + this.laneW * V.HIGHWAY_LANES.indexOf(lane);
     },
 
+    /* ---------- pictures drawn once ---------- */
+    picture: function (w, h, draw) {
+      var cv = document.createElement('canvas');
+      cv.width = Math.max(1, Math.ceil(w * this.dpr));
+      cv.height = Math.max(1, Math.ceil(h * this.dpr));
+      var c = cv.getContext('2d');
+      c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      draw(c);
+      return { cv: cv, w: w, h: h };
+    },
+
+    build: function () {
+      var self = this, s = this.session;
+      var lw = this.laneW, nh = this.noteH, hwW = this.hwW;
+      var glow = this.simple ? 0 : 12;
+      var pad = glow + 4;
+      this.pad = pad;
+
+      function gem(lane, color, w, h, lit) {
+        return self.picture(w + pad * 2, h + pad * 2, function (c) {
+          var cx = pad + w / 2, cy = pad + h / 2;
+          if (lit && glow) { c.shadowColor = color; c.shadowBlur = glow; }
+          var g = c.createLinearGradient(0, pad, 0, pad + h);
+          g.addColorStop(0, lit ? mix(color, '#FFFFFF', 0.4) : color);
+          g.addColorStop(0.55, color);
+          g.addColorStop(1, lit ? mix(color, '#17142E', 0.3) : color);
+          c.fillStyle = g;
+          noteShape(c, lane, cx, cy, w, h);
+          c.fill();
+          c.shadowBlur = 0;
+          if (lit) {
+            c.fillStyle = 'rgba(255,255,255,0.38)';
+            noteShape(c, lane, cx, cy - h * 0.2, w * 0.62, h * 0.26);
+            c.fill();
+            c.strokeStyle = mix(color, '#17142E', 0.35);
+            c.lineWidth = 1.5;
+            noteShape(c, lane, cx, cy, w - 1.5, h - 1.5);
+            c.stroke();
+          }
+        });
+      }
+
+      this.notePic = {};
+      this.missPic = {};
+      V.HIGHWAY_LANES.forEach(function (lane) {
+        self.notePic[lane] = gem(lane, V.LANE[lane].color, lw * 0.76, nh, true);
+        self.missPic[lane] = gem(lane, MISSED, lw * 0.76, nh, false);
+      });
+      function bar(color, lit) {
+        return self.picture(hwW + pad * 2, 14 + pad * 2, function (c) {
+          if (lit && glow) { c.shadowColor = color; c.shadowBlur = glow; }
+          var g = c.createLinearGradient(pad, 0, pad + hwW, 0);
+          g.addColorStop(0, hexA(color, 0.55));
+          g.addColorStop(0.12, color);
+          g.addColorStop(0.88, color);
+          g.addColorStop(1, hexA(color, 0.55));
+          c.fillStyle = g;
+          roundRect(c, pad + 4, pad, hwW - 8, 14, 7);
+          c.fill();
+          c.shadowBlur = 0;
+          if (lit) {
+            c.fillStyle = 'rgba(255,255,255,0.3)';
+            roundRect(c, pad + 14, pad + 2.5, hwW - 28, 3.5, 2);
+            c.fill();
+          }
+        });
+      }
+      this.kickPic = bar(V.LANE.kick.color, true);
+      this.kickMissPic = bar(MISSED, false);
+
+      // The stage: lanes, strike line, pad outlines, labels and the timing meter.
+      this.stagePic = this.picture(this.w, this.h, function (c) {
+        var x0 = self.x0, hitY = self.hitY;
+        V.HIGHWAY_LANES.forEach(function (lane, i) {
+          var x = x0 + lw * i, used = s.usedLanes[lane];
+          var g = c.createLinearGradient(0, 0, 0, hitY);
+          g.addColorStop(0, 'rgba(42,37,80,0)');
+          g.addColorStop(0.35, used ? hexA(V.LANE[lane].color, 0.035) : 'rgba(42,37,80,0.12)');
+          g.addColorStop(1, used ? hexA(V.LANE[lane].color, 0.15) : 'rgba(42,37,80,0.3)');
+          c.fillStyle = g;
+          c.fillRect(x + 1.5, 0, lw - 3, hitY);
+        });
+        // A soft floor under the strike line.
+        var floor = c.createLinearGradient(0, hitY, 0, hitY + 46);
+        floor.addColorStop(0, 'rgba(242,240,250,0.07)');
+        floor.addColorStop(1, 'rgba(242,240,250,0)');
+        c.fillStyle = floor;
+        c.fillRect(x0, hitY, hwW, 46);
+        c.fillStyle = 'rgba(242,240,250,0.5)';
+        roundRect(c, x0, hitY - 2, hwW, 4, 2);
+        c.fill();
+
+        c.textBaseline = 'middle';
+        V.HIGHWAY_LANES.forEach(function (lane, i) {
+          var x = x0 + lw * i, col = V.LANE[lane].color, used = s.usedLanes[lane];
+          c.globalAlpha = used ? 1 : 0.32;
+          c.fillStyle = '#17142E';
+          noteShape(c, lane, x + lw / 2, hitY, lw * 0.8, nh + 4);
+          c.fill();
+          c.strokeStyle = col;
+          c.lineWidth = 2.5;
+          c.stroke();
+          c.font = '700 ' + (lw > 70 ? 14 : 12) + 'px ' + BODY;
+          c.textAlign = 'center';
+          c.fillStyle = used ? col : MUTED;
+          c.fillText(lw > 84 ? V.LANE[lane].name : V.LANE[lane].short, x + lw / 2, hitY + nh / 2 + 20);
+          c.globalAlpha = 1;
+        });
+        // The kick has no lane of its own, so it gets a tag on the end of the strike line.
+        if (s.usedLanes.kick && x0 > 58) {
+          c.font = '700 12px ' + BODY;
+          c.textAlign = 'left';
+          c.fillStyle = V.LANE.kick.color;
+          c.fillText('Kick', x0 + hwW + 10, hitY);
+        }
+
+        if (self.meter) {
+          var m = self.meterBox();
+          c.fillStyle = 'rgba(242,240,250,0.07)';
+          roundRect(c, m.x, m.y - 4, m.w, 8, 4);
+          c.fill();
+          var pw = m.w * (s.win.perfect / s.win.ok);
+          c.fillStyle = hexA(V.GRADE.perfect.color, 0.3);
+          roundRect(c, m.cx - pw / 2, m.y - 4, pw, 8, 4);
+          c.fill();
+          c.fillStyle = hexA(HEAD, 0.6);
+          c.fillRect(m.cx - 1, m.y - 8, 2, 16);
+          c.font = '700 12px ' + BODY;
+          c.textAlign = 'right';
+          c.fillStyle = V.GRADE.early.color;
+          c.fillText('Early', m.x - 10, m.y);
+          c.textAlign = 'left';
+          c.fillStyle = V.GRADE.late.color;
+          c.fillText('Late', m.x + m.w + 10, m.y);
+        }
+      });
+    },
+
+    meterBox: function () {
+      var w = Math.min(this.hwW * 0.5, 300);
+      return { x: this.w / 2 - w / 2, w: w, cx: this.w / 2, y: this.hitY + this.noteH / 2 + 48 };
+    },
+
+    /* ---------- things the game tells the highway ---------- */
     hitLane: function (lane) { this.flash[lane] = performance.now(); },
 
     feedback: function (ev) {
-      var map = {
-        perfect: { text: 'Perfect', color: '#E8B04B', size: 1 },
-        good: { text: 'Good', color: '#F2F0FA', size: 0.85 },
-        ok: { text: ev.offset < 0 ? 'Early' : 'Late', color: '#A9A3CF', size: 0.8 },
-        miss: { text: 'Miss', color: '#FF6B6B', size: 0.8 },
+      var G = V.GRADE, now = performance.now();
+      var early = ev.offset < 0;
+      var m = {
+        perfect: { text: G.perfect.text, color: G.perfect.color, size: 1 },
+        good: { text: G.good.text, color: G.good.color, size: 0.85 },
+        ok: early ? { text: G.early.text, color: G.early.color, size: 0.85 } : { text: G.late.text, color: G.late.color, size: 0.85 },
+        miss: { text: G.miss.text, color: G.miss.color, size: 0.8 },
         learn: { text: 'Yes', color: '#B8F35A', size: 0.85 },
-        wrong: { text: 'Not that one', color: '#FF6B6B', size: 0.7 }
-      };
-      var m = map[ev.grade];
+        wrong: { text: 'Not that one', color: G.miss.color, size: 0.7 }
+      }[ev.grade];
       if (!m) return;
       // One word per lane at a time, so feedback never piles up.
       this.popups = this.popups.filter(function (p) { return p.lane !== ev.lane; });
-      this.popups.push({ lane: ev.lane, text: m.text, color: m.color, size: m.size, t0: performance.now() });
+      this.popups.push({ lane: ev.lane, text: m.text, color: m.color, size: m.size, t0: now });
       if (this.popups.length > 14) this.popups.shift();
+
+      var hit = ev.grade === 'perfect' || ev.grade === 'good' || ev.grade === 'ok' || ev.grade === 'learn';
+      if (!hit) return;
+      var ringColor = ev.grade === 'perfect' || ev.grade === 'learn' ? G.perfect.color : V.LANE[ev.lane].color;
+      this.bursts.push({ lane: ev.lane, color: ringColor, t0: now });
+      if (this.bursts.length > 24) this.bursts.shift();
+      if (ev.offset != null) {
+        this.ticks.push({ off: ev.offset, color: ev.grade === 'perfect' ? G.perfect.color : ev.grade === 'good' ? G.good.color : m.color, t0: now });
+        if (this.ticks.length > 10) this.ticks.shift();
+      }
+      if (!this.simple && (ev.grade === 'perfect' || ev.grade === 'learn')) {
+        var cx = ev.lane === 'kick' ? this.x0 + this.hwW / 2 : this.laneX(ev.lane) + this.laneW / 2;
+        var spread = ev.lane === 'kick' ? this.hwW * 0.4 : this.laneW * 0.3;
+        for (var i = 0; i < 7; i++) {
+          var ang = -Math.PI * (0.15 + 0.7 * Math.random());
+          var sp = 90 + Math.random() * 170;
+          this.sparks.push({
+            x: cx + (Math.random() * 2 - 1) * spread, y: this.hitY,
+            vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp,
+            color: Math.random() < 0.5 ? G.perfect.color : V.LANE[ev.lane].color, t0: now
+          });
+        }
+        if (this.sparks.length > 90) this.sparks.splice(0, this.sparks.length - 90);
+      }
     },
 
     showBanner: function (text) { this.banner = { text: text, t0: performance.now() }; },
 
+    // On "auto", drop to simpler visuals if this computer can't keep up.
+    watchSpeed: function (now) {
+      if (this.lastFrame) {
+        var dt = now - this.lastFrame;
+        if (dt < 250) { this.frameMs = this.frameMs * 0.95 + dt * 0.05; this.frames++; }
+      }
+      this.lastFrame = now;
+      if (!this.simple && this.frames > 150 && this.frameMs > 27 && V.store.settings.effects === 'auto') {
+        V.slow = true;
+        this.simple = true;
+        this.sparks = [];
+        this.resize();
+      }
+    },
+
+    /* ---------- one frame ---------- */
     draw: function (now) {
+      this.watchSpeed(now);
       var c = this.ctx, s = this.session;
       var w = this.w, h = this.h;
       var beat = s.beatAt(now);
       var mspb = s.msPerBeat();
       var visMs = SPEED_MS[V.store.settings.noteSpeed] || SPEED_MS.normal;
-      var pxPerBeat = (this.hitY - this.topY) / visMs * mspb;
-      var hitY = this.hitY, x0 = this.x0, lw = this.laneW;
-      var hwW = lw * V.HIGHWAY_LANES.length;
+      var hitY = this.hitY, x0 = this.x0, lw = this.laneW, hwW = this.hwW, nh = this.noteH, pad = this.pad;
+      var pxPerBeat = (hitY - this.topY) / visMs * mspb;
       var self = this;
       var yOf = function (t) { return hitY - (t - beat) * pxPerBeat; };
+      var fadeIn = function (y) { return V.clamp((y + 10) / 70, 0, 1); };
+      var i, n, y2;
 
       c.clearRect(0, 0, w, h);
-
-      // Lane floors
-      V.HIGHWAY_LANES.forEach(function (lane, i) {
-        var x = x0 + lw * i;
-        var used = s.usedLanes[lane];
-        var g = c.createLinearGradient(0, self.topY, 0, hitY);
-        g.addColorStop(0, 'rgba(42,37,80,0)');
-        g.addColorStop(1, used ? hexA(V.LANE[lane].color, 0.10) : 'rgba(42,37,80,0.35)');
-        c.fillStyle = g;
-        c.fillRect(x + 2, self.topY, lw - 4, hitY - self.topY);
-      });
+      c.drawImage(this.stagePic.cv, 0, 0, w, h);
 
       // Beat lines with counting
-      var steps = 2; // show "&" lines
-      var firstB = Math.floor(beat * steps) / steps;
-      var lastB = beat + (hitY - this.topY) / pxPerBeat;
+      var firstB = Math.floor(beat * 2) / 2;
+      var lastB = beat + hitY / pxPerBeat;
       c.textBaseline = 'middle';
-      for (var b = firstB; b <= lastB; b += 1 / steps) {
+      for (var b = firstB; b <= lastB; b += 0.5) {
         var y = yOf(b);
-        if (y < this.topY || y > hitY + 40) continue;
+        if (y < 0 || y > hitY - 3) continue;
         var whole = Math.abs(b - Math.round(b)) < 1e-6;
         var inBar = ((Math.round(b) % s.bpb) + s.bpb) % s.bpb;
         var barLine = whole && inBar === 0;
-        c.fillStyle = barLine ? 'rgba(242,240,250,0.32)' : whole ? 'rgba(242,240,250,0.14)' : 'rgba(242,240,250,0.05)';
+        c.globalAlpha = fadeIn(y);
+        c.fillStyle = barLine ? 'rgba(242,240,250,0.3)' : whole ? 'rgba(242,240,250,0.13)' : 'rgba(242,240,250,0.05)';
         c.fillRect(x0, y - (barLine ? 1 : 0.5), hwW, barLine ? 2 : 1);
         if (b >= 0 && x0 > 22) {
           c.font = (whole ? '700 ' : '400 ') + (whole ? 15 : 12) + 'px ' + BODY;
           c.fillStyle = whole ? 'rgba(242,240,250,0.6)' : 'rgba(242,240,250,0.3)';
           c.textAlign = 'right';
-          c.fillText(whole ? String(inBar + 1) : '&', x0 - 8, y);
+          c.fillText(whole ? String(inBar + 1) : '&', x0 - 10, y);
         }
       }
+      c.globalAlpha = 1;
 
-      // Strike line and receptors
-      var kickFlash = flashAmt(this.flash.kick, now);
-      c.fillStyle = kickFlash > 0 ? hexA(V.LANE.kick.color, 0.35 + 0.65 * kickFlash) : 'rgba(242,240,250,0.55)';
-      roundRect(c, x0, hitY - 2, hwW, 4 + kickFlash * 6, 2);
-      c.fill();
-      V.HIGHWAY_LANES.forEach(function (lane, i) {
-        var x = x0 + lw * i, col = V.LANE[lane].color;
-        var f = flashAmt(self.flash[lane], now);
-        var used = s.usedLanes[lane];
-        c.globalAlpha = used ? 1 : 0.35;
-        c.strokeStyle = col;
-        c.lineWidth = 2;
-        noteShape(c, lane, x + lw / 2, hitY, lw * 0.78, 22);
-        if (f > 0) { c.fillStyle = hexA(col, 0.25 + 0.6 * f); c.fill(); }
-        c.stroke();
-        // Labels under the line
-        c.font = '700 ' + (lw > 70 ? 14 : 12) + 'px ' + BODY;
-        c.textAlign = 'center';
-        c.fillStyle = used ? col : 'rgba(169,163,207,0.6)';
-        c.fillText(lw > 80 ? V.LANE[lane].name : V.LANE[lane].short, x + lw / 2, hitY + 28);
+      // Where each part of the song begins
+      if (s.sections.length > 1) {
+        var loop0 = s.loops ? Math.max(0, Math.floor(beat / s.loopBeats)) : 0;
+        var loop1 = s.loops ? loop0 + 1 : 0;
+        c.font = '700 12px ' + DISPLAY;
+        for (var k = loop0; k <= loop1; k++) {
+          for (i = 0; i < s.sections.length; i++) {
+            var sy = yOf(s.sections[i].start + k * s.loopBeats);
+            if (sy < 8 || sy > hitY - 6) continue;
+            c.globalAlpha = fadeIn(sy);
+            c.fillStyle = hexA(GOLD, 0.85);
+            c.fillRect(x0, sy - 1.5, hwW, 3);
+            var label = s.sections[i].name.toUpperCase();
+            var tw = c.measureText(label).width + 18;
+            c.fillStyle = GOLD;
+            roundRect(c, x0 + hwW / 2 - tw / 2, sy - 24, tw, 20, 10);
+            c.fill();
+            c.fillStyle = '#1E1A3A';
+            c.textAlign = 'center';
+            c.fillText(label, x0 + hwW / 2, sy - 13.5);
+          }
+        }
         c.globalAlpha = 1;
-      });
-      c.font = '700 12px ' + BODY;
-      c.textAlign = 'center';
-      c.fillStyle = s.usedLanes.kick ? V.LANE.kick.color : 'rgba(169,163,207,0.6)';
-      c.fillText('Kick: the wide bar', x0 + hwW / 2, hitY + 46);
+      }
 
-      // Learn-mode target pulse
+      // The strike line breathes with the beat.
+      if (s.running && !s.paused) {
+        var frac = beat - Math.floor(beat);
+        var pulse = (1 - frac) * (1 - frac);
+        c.fillStyle = 'rgba(242,240,250,' + (0.45 * pulse).toFixed(3) + ')';
+        roundRect(c, x0, hitY - 2, hwW, 4, 2);
+        c.fill();
+      }
+
+      // Pads light up when hit
+      var kickFlash = flashAmt(this.flash.kick, now);
+      if (kickFlash > 0) {
+        c.fillStyle = hexA(V.LANE.kick.color, 0.3 + 0.7 * kickFlash);
+        roundRect(c, x0, hitY - 2 - kickFlash * 2, hwW, 4 + kickFlash * 5, 3);
+        c.fill();
+      }
+      V.HIGHWAY_LANES.forEach(function (lane, li) {
+        var f = flashAmt(self.flash[lane], now);
+        if (f <= 0) return;
+        c.fillStyle = hexA(V.LANE[lane].color, 0.25 + 0.65 * f);
+        noteShape(c, lane, x0 + lw * li + lw / 2, hitY, lw * 0.8, nh + 4);
+        c.fill();
+      });
+
       var group = s.mode === 'learn' ? s.pendingGroup() : null;
-      var pulse = 0.5 + 0.5 * Math.sin(now / 160);
+      var glowPulse = 0.5 + 0.5 * Math.sin(now / 160);
 
       // Notes: kick bars first so the hand notes sit on top.
       var notes = s.notes;
-      var i, n, y2;
       for (i = 0; i < notes.length; i++) {
         n = notes[i];
         if (n.lane !== 'kick') continue;
+        if (n.judged && n.judged !== 'miss') continue;
         y2 = yOf(n.t);
-        if (y2 < this.topY - 20 || y2 > h + 20) continue;
-        if (!this.drawable(n, now)) continue;
-        c.globalAlpha = this.noteAlpha(n, y2);
-        c.fillStyle = n.judged === 'miss' ? '#5B5585' : V.LANE.kick.color;
-        roundRect(c, x0 + 4, y2 - 6, hwW - 8, 12, 6);
-        c.fill();
-        if (group && group.notes.indexOf(n) >= 0 && !n.judged) {
-          c.strokeStyle = 'rgba(242,240,250,' + (0.4 + 0.6 * pulse) + ')';
+        if (y2 < -20) break;
+        if (y2 > h + 20) continue;
+        c.globalAlpha = n.judged === 'miss' ? this.missAlpha(y2) : fadeIn(y2);
+        var kp = n.judged === 'miss' ? this.kickMissPic : this.kickPic;
+        c.drawImage(kp.cv, x0 - pad, y2 - 7 - pad, kp.w, kp.h);
+        if (group && group.notes.indexOf(n) >= 0) {
+          c.strokeStyle = 'rgba(242,240,250,' + (0.4 + 0.6 * glowPulse) + ')';
           c.lineWidth = 3;
+          roundRect(c, x0 + 1, y2 - 10, hwW - 2, 20, 10);
           c.stroke();
         }
-        c.globalAlpha = 1;
       }
       for (i = 0; i < notes.length; i++) {
         n = notes[i];
         if (n.lane === 'kick') continue;
+        if (n.judged && n.judged !== 'miss') continue;
         y2 = yOf(n.t);
-        if (y2 < this.topY - 20 || y2 > h + 20) continue;
-        if (!this.drawable(n, now)) continue;
+        if (y2 < -20) break;
+        if (y2 > h + 20) continue;
         var nx = this.laneX(n.lane) + lw / 2;
-        var col = n.judged === 'miss' ? '#5B5585' : V.LANE[n.lane].color;
-        c.globalAlpha = this.noteAlpha(n, y2);
-        c.fillStyle = col;
-        noteShape(c, n.lane, nx, y2, lw * 0.74, 20);
-        c.fill();
-        // top sheen
-        c.fillStyle = 'rgba(255,255,255,0.28)';
-        noteShape(c, n.lane, nx, y2 - 4, lw * 0.5, 6);
-        c.fill();
+        c.globalAlpha = n.judged === 'miss' ? this.missAlpha(y2) : fadeIn(y2);
+        var np = n.judged === 'miss' ? this.missPic[n.lane] : this.notePic[n.lane];
+        c.drawImage(np.cv, nx - np.w / 2, y2 - np.h / 2, np.w, np.h);
         if (n.open) {
-          c.strokeStyle = '#F2F0FA';
+          c.strokeStyle = HEAD;
           c.lineWidth = 2;
-          c.beginPath(); c.arc(nx, y2 - 20, 6, 0, Math.PI * 2); c.stroke();
+          c.beginPath(); c.arc(nx, y2 - nh / 2 - 10, 6, 0, Math.PI * 2); c.stroke();
         }
         if (n.stick) {
           c.fillStyle = '#1E1A3A';
-          c.font = '900 12px ' + DISPLAY;
+          c.font = '900 ' + (nh >= 22 ? 13 : 12) + 'px ' + DISPLAY;
           c.textAlign = 'center';
           c.fillText(n.stick, nx, y2 + 1);
         }
-        if (group && group.notes.indexOf(n) >= 0 && !n.judged) {
-          c.strokeStyle = 'rgba(242,240,250,' + (0.4 + 0.6 * pulse) + ')';
+        if (group && group.notes.indexOf(n) >= 0) {
+          c.strokeStyle = 'rgba(242,240,250,' + (0.4 + 0.6 * glowPulse) + ')';
           c.lineWidth = 3;
-          noteShape(c, n.lane, nx, y2, lw * 0.74 + 8, 28);
+          noteShape(c, n.lane, nx, y2, lw * 0.76 + 10, nh + 10);
           c.stroke();
         }
-        c.globalAlpha = 1;
       }
+      c.globalAlpha = 1;
 
-      // Hit bursts
-      for (i = 0; i < notes.length; i++) {
-        n = notes[i];
-        if (!n.judged || n.judged === 'miss') continue;
-        var age = now - n.judgedAt;
-        if (age > 260) continue;
-        var k = age / 260;
-        var bx = n.lane === 'kick' ? x0 + hwW / 2 : this.laneX(n.lane) + lw / 2;
-        var bw = n.lane === 'kick' ? hwW : lw * 0.8;
-        c.globalAlpha = 1 - k;
-        c.strokeStyle = n.judged === 'perfect' ? '#E8B04B' : V.LANE[n.lane].color;
+      // Rings where notes were hit
+      this.bursts = this.bursts.filter(function (bu) { return now - bu.t0 < 300; });
+      this.bursts.forEach(function (bu) {
+        var a = (now - bu.t0) / 300;
+        var kick = bu.lane === 'kick';
+        c.globalAlpha = (1 - a) * (1 - a);
+        c.strokeStyle = bu.color;
         c.lineWidth = 3;
-        noteShape(c, n.lane === 'kick' ? 'snare' : n.lane, bx, hitY, bw * (1 + k * 0.5), 22 + k * 26);
+        if (kick) roundRect(c, x0 - a * 8, hitY - 7 - a * 12, hwW + a * 16, 14 + a * 24, 12);
+        else noteShape(c, bu.lane, self.laneX(bu.lane) + lw / 2, hitY, lw * 0.8 * (1 + a * 0.45), nh + 4 + a * 30);
         c.stroke();
+      });
+      c.globalAlpha = 1;
+
+      // Sparks for perfect hits
+      if (this.sparks.length) {
+        this.sparks = this.sparks.filter(function (p) { return now - p.t0 < 420; });
+        this.sparks.forEach(function (p) {
+          var t = (now - p.t0) / 1000;
+          c.globalAlpha = 1 - t / 0.42;
+          c.fillStyle = p.color;
+          c.fillRect(p.x + p.vx * t - 2, p.y + p.vy * t + 420 * t * t - 2, 4, 4);
+        });
         c.globalAlpha = 1;
       }
 
@@ -214,32 +434,56 @@
         var a = (now - p.t0) / 650;
         var px = p.lane === 'kick' || !p.lane ? x0 + hwW / 2 : self.laneX(p.lane) + lw / 2;
         c.globalAlpha = 1 - a * a;
-        c.fillStyle = p.color;
         c.font = '700 ' + Math.round(16 * p.size + (lw > 80 ? 4 : 0)) + 'px ' + DISPLAY;
         c.textAlign = 'center';
-        c.fillText(p.text, px, hitY - 38 - a * 26 - (p.lane === 'kick' ? 26 : 0));
-        c.globalAlpha = 1;
+        var py = hitY - 40 - a * 24 - (p.lane === 'kick' ? 28 : 0);
+        c.lineWidth = 4;
+        c.strokeStyle = 'rgba(23,20,46,0.85)';
+        c.strokeText(p.text, px, py);
+        c.fillStyle = p.color;
+        c.fillText(p.text, px, py);
       });
+      c.globalAlpha = 1;
 
-      // Combo
+      // Timing meter: where your last few hits landed
+      if (this.meter && this.ticks.length) {
+        var mb = this.meterBox();
+        this.ticks = this.ticks.filter(function (t) { return now - t.t0 < 4000; });
+        this.ticks.forEach(function (t, ti) {
+          var age = (now - t.t0) / 4000;
+          var tx = mb.cx + V.clamp(t.off / s.win.ok, -1, 1) * mb.w / 2;
+          var newest = ti === self.ticks.length - 1;
+          c.globalAlpha = (1 - age) * (newest ? 1 : 0.55);
+          c.fillStyle = t.color;
+          c.beginPath();
+          c.arc(tx, mb.y, newest ? 6 : 4, 0, Math.PI * 2);
+          c.fill();
+        });
+        c.globalAlpha = 1;
+      }
+
+      // Streak
       if (s.combo >= 4 && s.mode !== 'learn' && s.mode !== 'listen') {
-        c.font = '900 ' + (w > 600 ? 34 : 26) + 'px ' + DISPLAY;
         c.textAlign = 'right';
-        c.fillStyle = '#E8B04B';
-        c.fillText(String(s.combo), x0 + hwW - 6, this.topY + 30);
+        c.font = '900 ' + (w > 600 ? 30 : 24) + 'px ' + DISPLAY;
+        c.fillStyle = GOLD;
+        c.fillText(String(s.combo), x0 + hwW - 8, 34);
         c.font = '700 12px ' + BODY;
-        c.fillStyle = '#A9A3CF';
-        c.fillText('in a row', x0 + hwW - 6, this.topY + 56);
+        c.fillStyle = MUTED;
+        c.fillText('in a row', x0 + hwW - 8, 58);
       }
 
       // Count-in
       if (beat < 0 && s.running) {
         var num = Math.floor(beat) + s.leadIn + 1;
-        var frac = beat - Math.floor(beat);
-        c.globalAlpha = 1 - frac * 0.7;
-        c.font = '900 ' + Math.round(Math.min(w, h) * 0.22) + 'px ' + DISPLAY;
+        var cf = beat - Math.floor(beat);
         c.textAlign = 'center';
-        c.fillStyle = '#F2F0FA';
+        c.font = '700 ' + (w > 600 ? 18 : 15) + 'px ' + BODY;
+        c.fillStyle = MUTED;
+        c.fillText('Get ready', w / 2, h * 0.42 - Math.min(w, h) * 0.15);
+        c.globalAlpha = 1 - cf * 0.7;
+        c.font = '900 ' + Math.round(Math.min(w, h) * 0.22) + 'px ' + DISPLAY;
+        c.fillStyle = HEAD;
         c.fillText(String(Math.max(1, num)), w / 2, h * 0.42);
         c.globalAlpha = 1;
       }
@@ -250,14 +494,14 @@
         var msg = 'Hit the ' + V.laneList(want);
         c.font = '700 ' + (w > 600 ? 22 : 18) + 'px ' + DISPLAY;
         c.textAlign = 'center';
-        var tw = c.measureText(msg).width + 40, th = w > 600 ? 52 : 44, ty = h * 0.3;
+        var pw = c.measureText(msg).width + 40, ph = w > 600 ? 52 : 44, ty = h * 0.3;
         c.fillStyle = 'rgba(23,20,46,0.92)';
-        roundRect(c, w / 2 - tw / 2, ty - th / 2, tw, th, th / 2);
+        roundRect(c, w / 2 - pw / 2, ty - ph / 2, pw, ph, ph / 2);
         c.fill();
         c.strokeStyle = V.LANE[want[0]].color;
         c.lineWidth = 2;
         c.stroke();
-        c.fillStyle = '#F2F0FA';
+        c.fillStyle = HEAD;
         c.fillText(msg, w / 2, ty + 1);
       }
 
@@ -269,21 +513,19 @@
           c.globalAlpha = ba < 0.8 ? 1 : (1 - ba) / 0.2;
           c.font = '700 ' + (w > 600 ? 24 : 18) + 'px ' + DISPLAY;
           c.textAlign = 'center';
+          c.lineWidth = 5;
+          c.strokeStyle = 'rgba(23,20,46,0.85)';
+          c.strokeText(this.banner.text, w / 2, h * 0.2);
           c.fillStyle = '#B8F35A';
-          c.fillText(this.banner.text, w / 2, h * 0.22);
+          c.fillText(this.banner.text, w / 2, h * 0.2);
           c.globalAlpha = 1;
         }
       }
     },
 
-    drawable: function (n, now) {
-      if (!n.judged || n.judged === 'miss') return true;
-      return false; // hit notes vanish into a burst
-    },
     // Missed notes fade out as they slide past the line.
-    noteAlpha: function (n, y) {
-      if (n.judged !== 'miss') return 1;
-      return Math.max(0, 0.45 * (1 - Math.max(0, y - this.hitY) / 18));
+    missAlpha: function (y) {
+      return Math.max(0, 0.5 * (1 - Math.max(0, y - this.hitY) / 26));
     }
   };
 
@@ -293,9 +535,17 @@
     return a >= 1 ? 0 : 1 - a;
   }
 
-  function hexA(hex, a) {
+  function rgb(hex) {
     var v = parseInt(hex.slice(1), 16);
-    return 'rgba(' + (v >> 16 & 255) + ',' + (v >> 8 & 255) + ',' + (v & 255) + ',' + a + ')';
+    return [v >> 16 & 255, v >> 8 & 255, v & 255];
+  }
+  function hexA(hex, a) {
+    var c = rgb(hex);
+    return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')';
+  }
+  function mix(hex, other, amt) {
+    var a = rgb(hex), b = rgb(other);
+    return 'rgb(' + a.map(function (v, i) { return Math.round(v + (b[i] - v) * amt); }).join(',') + ')';
   }
 
   function roundRect(c, x, y, w, h, r) {
@@ -315,7 +565,7 @@
       c.beginPath();
       c.ellipse(cx, cy, w / 2, h / 2, 0, 0, Math.PI * 2);
     } else {
-      roundRect(c, cx - w / 2, cy - h / 2, w, h, Math.min(8, h / 2));
+      roundRect(c, cx - w / 2, cy - h / 2, w, h, Math.min(9, h / 2));
     }
   }
 

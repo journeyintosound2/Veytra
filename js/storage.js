@@ -25,6 +25,7 @@
     noteMap: null,         // {midiNote: lane} after "Map my kit"
     audioOutput: '',       // speaker device id; '' = the computer's sound setting
     audioOutputLabel: '',  // its name, to find it again if the id changes
+    effects: 'auto',       // auto: simpler visuals if this computer struggles | full | simple
     unlockAll: false
   };
 
