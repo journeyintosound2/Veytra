@@ -1,6 +1,6 @@
 /* Offline support: keeps Veytra working without internet once it has loaded.
    Bump VERSION whenever you change any file so devices pick up the update. */
-var VERSION = 'veytra-v5';
+var VERSION = 'veytra-v6';
 // The drum recordings rarely change, so they keep their own cache and aren't downloaded again on every update.
 var SOUNDS = 'veytra-sounds-v1';
 var SHELL = [

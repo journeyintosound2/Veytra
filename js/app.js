@@ -365,11 +365,13 @@
     return '<p>Plug your drum module into this device with a USB cable and switch it on.</p>';
   }
 
+  // [what to set, what to ask, wording for the skip button]. 'pedal' is the hi-hat pedal, which is never a hit.
   var WIZARD_STEPS = [
-    ['kick', 'Press the kick pedal'],
+    ['kick', 'Press the kick drum pedal. That’s the one that makes the deep “boom”, usually under your right foot.', 'Nothing happens when I press it'],
+    ['pedal', 'Press the other pedal on its own. That’s the hi-hat pedal, usually under your left foot.', 'Nothing happens when I press it'],
     ['snare', 'Hit the snare'],
-    ['hihat', 'Hit the hi-hat with the pedal up'],
-    ['hihat', 'Now press the hi-hat pedal down and hit the hi-hat again'],
+    ['hihat', 'Take your foot off the hi-hat pedal, then hit the hi-hat'],
+    ['hihat', 'Now hold the hi-hat pedal down and hit the hi-hat again'],
     ['tom1', 'Hit tom 1 (the small one on the left)'],
     ['tom2', 'Hit tom 2'],
     ['tom3', 'Hit the floor tom'],
@@ -405,10 +407,17 @@
       '<p class="readout" aria-live="polite">Waiting for a hit</p>' +
       '<p class="pedal-readout muted small" aria-live="polite"></p></section>' +
       '<section class="panel map"><h2>Map my kit</h2>' +
-      '<p class="muted">If the wrong drum lights up, Veytra can learn your kit. It asks you to hit each pad in turn.</p>' +
+      '<p class="muted">If the wrong drum lights up, Veytra can learn your kit. It asks you to hit each pad in turn. To put just one pad right, press Change beside its drum below.</p>' +
       '<div class="row"><button class="btn" data-map' + (V.input.hasKit() ? '' : ' disabled') + '>Map my kit</button>' +
       (s.noteMap ? '<button class="btn ghost" data-map-reset>Use the standard map</button>' : '') + '</div>' +
-      '<div class="wizard" hidden></div></section>' +
+      '<div class="wizard" hidden></div>' +
+      '<h3 class="sub">What each pad is set to</h3>' +
+      '<p class="muted small">' + (s.noteMap ? 'Using the map made for your kit.' : 'Using the standard map.') + ' The numbers are the signals your kit sends.</p>' +
+      '<ul class="map-list"></ul>' +
+      '<h3 class="sub">What your kit is sending</h3>' +
+      '<p class="muted small">Every signal heard since this page opened. If a pad or pedal never shows up here, the drum module isn’t sending anything for it, so check its cable.</p>' +
+      '<div class="heard" aria-live="off"></div>' +
+      '<button class="btn ghost" data-copy-report>Copy this for Claude</button></section>' +
       '<section class="panel timing"><h2>Check my timing</h2>' +
       '<p class="muted">Play the snare along with 16 clicks. Veytra measures any delay from your kit and cables, then corrects for it.</p>' +
       (calMsg ? '<p class="cal-msg">' + calMsg + '</p>' : '') +
@@ -527,61 +536,168 @@
       });
     });
 
-    // Mapping wizard
+    /* ----- Mapping: the step-by-step wizard, the list of pads, and the signals heard ----- */
     var wiz = V.$('.wizard', root);
-    var offWizard = null;
-    function stopWizard() { if (offWizard) { offWizard(); offWizard = null; } wiz.hidden = true; }
+    var listEl = V.$('.map-list', root);
+    var heardEl = V.$('.heard', root);
+    var MAP_ROWS = V.LANES.concat(['pedal']);
+    function drumName(lane) { return lane === 'pedal' ? 'Hi-hat pedal' : V.LANE[lane].name; }
+    function drumColor(lane) { return lane === 'pedal' ? '#A9A3CF' : V.LANE[lane].color; }
+
+    // Listens for the next pad. Hitting one pad can shake its neighbours, so this waits
+    // a moment and takes the hardest hit, not just the first signal to arrive.
+    var capture = null;
+    function listenForPad(done) {
+      stopListening();
+      var best = null, timer = 0;
+      var off = V.input.onRaw(function (e) {
+        if (e.vel < 8 && !best) return;
+        if (!best || e.vel > best.vel) best = e;
+        if (!timer) timer = setTimeout(function () { var hit = best; best = null; timer = 0; done(hit); }, 140);
+      });
+      capture = function () { off(); clearTimeout(timer); };
+    }
+    function stopListening() { if (capture) { capture(); capture = null; } }
+
+    function notesFor(lane) {
+      var map = V.input.map(), out = [];
+      Object.keys(map).forEach(function (n) {
+        var is = lane === 'pedal' ? V.input.isPedalNote(+n) : (map[n] === lane && !V.input.isPedalNote(+n));
+        if (is) out.push(+n);
+      });
+      if (lane === 'pedal' && !out.length && V.input.isPedalNote(44)) out.push(44);
+      return out.sort(function (a, b) { return a - b; });
+    }
+
+    var fixing = null;
+    function renderList() {
+      listEl.innerHTML = MAP_ROWS.map(function (lane) {
+        var heard = notesFor(lane).filter(function (n) { return V.input.seen[n]; });
+        var all = notesFor(lane);
+        return '<li style="--c:' + drumColor(lane) + '"><span class="map-name"><i></i>' + drumName(lane) + '</span>' +
+          '<span class="map-notes muted small">' + (fixing === lane ? '<strong>Hit that ' + (lane === 'kick' || lane === 'pedal' ? 'pedal' : 'pad') + ' now</strong>'
+            : heard.length ? 'heard on ' + heard.join(', ') : all.length ? 'expects ' + all.slice(0, 4).join(', ') : 'not set') +
+          (lane === 'pedal' && fixing !== lane ? ' (not counted as a hit)' : '') + '</span>' +
+          '<button class="btn ghost small-btn" data-fix="' + lane + '"' + (V.input.hasKit() ? '' : ' disabled') + '>' + (fixing === lane ? 'Cancel' : 'Change') + '</button></li>';
+      }).join('');
+      V.$$('[data-fix]', listEl).forEach(function (b) {
+        b.addEventListener('click', function () {
+          var lane = b.dataset.fix;
+          stopWizard();
+          if (fixing === lane) { fixing = null; stopListening(); renderList(); return; }
+          fixing = lane;
+          renderList();
+          listenForPad(function (hit) {
+            stopListening();
+            fixing = null;
+            V.input.assign(hit.note, lane);
+            toast(drumName(lane) + ' is now the pad that sends ' + hit.note + '.');
+            App.go('kit');
+          });
+        });
+      });
+    }
+
+    function reportLines() {
+      var seen = V.input.seen;
+      return Object.keys(seen).sort(function (a, b) { return a - b; }).map(function (n) {
+        var lane = V.input.laneForNote(+n);
+        return 'Note ' + n + ': ' + (lane ? V.LANE[lane].name : V.input.isPedalNote(+n) ? 'hi-hat pedal, not counted' : 'not set to any drum') +
+          ' (heard ' + seen[n].count + ' time' + (seen[n].count === 1 ? '' : 's') + ', last strength ' + seen[n].vel + ')';
+      });
+    }
+    function renderHeard() {
+      var lines = reportLines();
+      heardEl.innerHTML = lines.length ? '<ul class="heard-list">' + lines.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>'
+        : '<p class="muted small">Nothing heard yet. Hit a pad or press a pedal.</p>';
+    }
+    var offHeard = V.input.onRaw(function () { renderHeard(); if (!fixing) renderList(); });
+    var offHeardPedal = V.input.onPedal(renderHeard);
+    renderList();
+    renderHeard();
+
+    V.$('[data-copy-report]', root).addEventListener('click', function () {
+      var text = ['Veytra kit report', 'Kit: ' + (V.input.devices.join(', ') || 'none connected'),
+        'Map: ' + (s.noteMap ? 'made for this kit (version ' + (s.noteMapV || 1) + ')' : 'standard')]
+        .concat(reportLines())
+        .concat(V.input.pedalPos != null ? ['Hi-hat pedal position last sent: ' + V.input.pedalPos] : [])
+        .concat(['Saved map: ' + JSON.stringify(s.noteMap || {})]).join('\n');
+      var ok = function () { toast('Copied. Paste it into your message to Claude.'); };
+      var manual = function () { window.prompt('Copy this text:', text); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(ok, manual);
+      else manual();
+    });
+
+    function stopWizard() {
+      stopListening();
+      wiz.hidden = true;
+      V.$$('[data-lane]', svg).forEach(function (g) { g.classList.remove('target'); });
+    }
     var reset = V.$('[data-map-reset]', root);
-    if (reset) reset.addEventListener('click', function () { s.noteMap = null; V.store.saveSettings(); toast('Using the standard drum map'); App.go('kit'); });
+    if (reset) reset.addEventListener('click', function () { s.noteMap = null; s.noteMapV = 1; V.store.saveSettings(); toast('Using the standard drum map'); App.go('kit'); });
     var mapBtn = V.$('[data-map]', root);
     mapBtn.addEventListener('click', function () {
-      var map = {};
-      var i = 0;
-      var lastAt = 0;
+      var picks = [];   // one entry per finished step: the note heard, or null if skipped
+      var note = '';
+      fixing = null;
+      renderList();
       wiz.hidden = false;
+      function mapSoFar() {
+        var map = {};
+        picks.forEach(function (n, k) { if (n != null) map[n] = WIZARD_STEPS[k][0]; });
+        return map;
+      }
+      function finish() {
+        var map = mapSoFar();
+        // Anything the wizard didn't hear keeps its standard drum, unless a pad already claimed that drum.
+        var merged = Object.assign({}, V.input.defaultMap);
+        var done = {};
+        Object.keys(map).forEach(function (n) { done[map[n]] = true; });
+        Object.keys(merged).forEach(function (n) { if (done[merged[n]]) delete merged[n]; });
+        if (!done.pedal) merged[44] = 'pedal';
+        Object.keys(map).forEach(function (n) { merged[n] = map[n]; });
+        s.noteMap = merged;
+        s.noteMapV = 2;
+        V.store.saveSettings();
+        stopWizard();
+        toast('Kit mapped. Hit each pad to check it.');
+        App.go('kit');
+      }
       function render() {
-        if (i >= WIZARD_STEPS.length) {
-          var merged = Object.assign({}, V.input.defaultMap, map);
-          s.noteMap = merged;
-          V.store.saveSettings();
-          stopWizard();
-          toast('Kit mapped. Hit a pad to check it.');
-          App.go('kit');
-          return;
-        }
+        var i = picks.length;
+        if (i >= WIZARD_STEPS.length) return finish();
         var st = WIZARD_STEPS[i], lane = st[0];
         wiz.innerHTML = '<p class="wiz-step">Step ' + (i + 1) + ' of ' + WIZARD_STEPS.length + '</p>' +
-          '<p class="wiz-ask" style="--c:' + V.LANE[lane].color + '"><span class="swatch-dot"></span>' + st[1] + '</p>' +
-          '<p class="wiz-note muted small" role="status"></p>' +
-          '<div class="row"><button class="btn ghost" data-skip>I don’t have this one</button><button class="btn ghost" data-cancel-map>Cancel</button></div>';
-        V.$$('[data-lane]', svg).forEach(function (g) { g.classList.toggle('target', g.dataset.lane === lane); });
-        V.$('[data-skip]', wiz).addEventListener('click', function () { i++; render(); });
-        V.$('[data-cancel-map]', wiz).addEventListener('click', function () {
-          V.$$('[data-lane]', svg).forEach(function (g) { g.classList.remove('target'); });
-          stopWizard();
+          '<p class="wiz-ask" style="--c:' + drumColor(lane) + '"><span class="swatch-dot"></span>' + st[1] + '</p>' +
+          '<p class="wiz-note muted small" role="status">' + esc(note) + '</p>' +
+          '<div class="row">' + (i ? '<button class="btn ghost" data-back-step>Back a step</button>' : '') +
+          '<button class="btn ghost" data-skip>' + (st[2] || 'I don’t have this one') + '</button><button class="btn ghost" data-cancel-map>Cancel</button></div>';
+        V.$$('[data-lane]', svg).forEach(function (g) { g.classList.toggle('target', g.dataset.lane === (lane === 'pedal' ? 'hihat' : lane)); });
+        V.$('[data-skip]', wiz).addEventListener('click', function () { picks.push(null); note = ''; render(); });
+        var backBtn = V.$('[data-back-step]', wiz);
+        if (backBtn) backBtn.addEventListener('click', function () { picks.pop(); note = ''; render(); });
+        V.$('[data-cancel-map]', wiz).addEventListener('click', stopWizard);
+        listenForPad(function (hit) {
+          var map = mapSoFar(), had = map[hit.note];
+          // The hi-hat pedal makes its own signal when pressed; that isn't the pad being asked for.
+          if (had === 'pedal' && lane !== 'pedal') return;
+          if (hit.note === 44 && !had && lane !== 'pedal' && lane !== 'kick') return;
+          // A pad that already has a drum keeps it, so one stray hit can't shift every later step.
+          if (had && had !== lane) {
+            V.$('.wiz-note', wiz).textContent = 'That one is already set as the ' + drumName(had).toLowerCase() +
+              '. Try again, or press Back a step if the last one went wrong.';
+            return;
+          }
+          picks.push(hit.note);
+          note = 'Got it: ' + drumName(lane).toLowerCase() + ' (signal ' + hit.note + ').';
+          render();
         });
       }
-      if (offWizard) offWizard();
-      offWizard = V.input.onRaw(function (e) {
-        if (i >= WIZARD_STEPS.length || V.input.isPedalNote(e.note)) return;
-        if (e.t - lastAt < 350) return;
-        var want = WIZARD_STEPS[i][0], had = map[e.note];
-        // A pad that already has a drum keeps it, so one stray hit can't shift every later step.
-        if (had && had !== want) {
-          V.$('.wiz-note', wiz).textContent = 'That pad is already set as the ' + V.LANE[had].name.toLowerCase() +
-            '. Hit a different pad, or cancel and start again if that’s wrong.';
-          return;
-        }
-        lastAt = e.t;
-        map[e.note] = want;
-        i++;
-        render();
-      });
       render();
     });
 
     return function () {
-      offHit(); offRaw(); offStatus(); offPedal(); stopWizard();
+      offHit(); offRaw(); offStatus(); offPedal(); offHeard(); offHeardPedal(); stopWizard();
       if (outSel && navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {
         navigator.mediaDevices.removeEventListener('devicechange', fillOutputs);
       }

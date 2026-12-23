@@ -23,6 +23,7 @@
     showPads: 'auto',      // auto: when no kit is connected | always | never
     noteSpeed: 'normal',   // slow | normal | fast
     noteMap: null,         // {midiNote: lane} after "Map my kit"
+    noteMapV: 1,           // 2 once the map names the hi-hat pedal itself (see input.js)
     audioOutput: '',       // speaker device id; '' = the computer's sound setting
     audioOutputLabel: '',  // its name, to find it again if the id changes
     effects: 'auto',       // auto: simpler visuals if this computer struggles | full | simple

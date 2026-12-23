@@ -44,10 +44,32 @@
     access: null,
     lastSource: null,
 
+    seen: {},               // every note number heard since the page opened: {note: {count, vel}}
+
     map: function () { return V.store.settings.noteMap || GM_MAP; },
-    isPedalNote: function (n) { return n === PEDAL_NOTE; },
-    // The pedal check also covers kit maps saved before "Map my kit" ignored the pedal.
-    laneForNote: function (n) { return this.isPedalNote(n) ? null : this.map()[n] || null; },
+    // A kit map made by the current "Map my kit" says outright which note is the hi-hat pedal
+    // (saved as 'pedal'), so a kit wired differently still works. Older saved maps, and the
+    // standard map, fall back to the usual pedal note.
+    isPedalNote: function (n) {
+      var s = V.store.settings;
+      if (s.noteMap && s.noteMapV >= 2 && s.noteMap[n]) return s.noteMap[n] === 'pedal';
+      return n === PEDAL_NOTE;
+    },
+    laneForNote: function (n) {
+      if (this.isPedalNote(n)) return null;
+      var lane = this.map()[n];
+      return lane && V.LANE[lane] ? lane : null;
+    },
+    // Save one pad's drum (or 'pedal' for the hi-hat pedal), keeping the rest of the map.
+    assign: function (note, lane) {
+      var s = V.store.settings;
+      var map = Object.assign({}, this.map());
+      if (!(s.noteMap && s.noteMapV >= 2) && !map[PEDAL_NOTE]) map[PEDAL_NOTE] = 'pedal';
+      map[note] = lane;
+      s.noteMap = map;
+      s.noteMapV = 2;
+      V.store.saveSettings();
+    },
     hasKit: function () { return this.state === 'ready' && this.devices.length > 0; },
 
     // Is this hi-hat hit an open one? Only the note number decides for now. The pedal
@@ -73,6 +95,9 @@
       var note = bytes[1];
       var vel = bytes[2];
       var lane = this.laneForNote(note);
+      var seen = this.seen[note] || (this.seen[note] = { count: 0, vel: 0 });
+      seen.count++;
+      seen.vel = vel;
       raw.emit({ note: note, vel: vel, t: t, lane: lane });
       if (lane) this.emitHit(lane, vel, t, 'midi', note);
     },
