@@ -53,3 +53,14 @@ Practice tools and every screen brought up to the stage 1 look.
 - Service worker cache is `veytra-v7`.
 
 Checked with simulated drumming in Chrome (22 browser checks, 27 engine checks). Not yet confirmed on the real kit or the old MacBook.
+
+## Upgrade, stage 3 part 1 (23 Dec 2026): level 1 for true beginners
+
+Written for children aged 8 and 10 with very little drumming. One new skill per lesson, eight bars each (about 25 to 30 seconds), ending in a song that uses only what the level taught.
+
+1. Hello, kit (finding each drum) 2. Steady snare (counting) 3. Stop and go (rests, new) 4. Boom (kick) 5. Boom chick (foot and hand taking turns) 6. Crash in (two things together, new) 7. Hi-hat highway (the "ands") 8. Kit parade (new, a 70-second song).
+
+- Lesson ids are unchanged, so stars are kept. A lesson that has already been played stays unlocked even though new lessons now sit before it (`V.isUnlocked`).
+- New optional lesson fields: `skill` (the "New skill" line) and `names` (plain names for patterns).
+- Service worker cache is `veytra-v8`.
+- Levels 2 onward are still the earlier lessons and will be reworked after the level 1 play test.

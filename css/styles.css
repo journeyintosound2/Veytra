@@ -438,6 +438,8 @@ body[data-screen="play"] { overflow: hidden; }
 .play-options { display: grid; gap: 14px; }
 @media (min-width: 900px) { .play-options { grid-template-columns: 1fr auto; align-items: end; } }
 .mode { min-height: 84px; }
+.skill { margin: 2px 0 14px; font-weight: 700; color: var(--head); }
+.skill span { display: inline-block; margin-right: 8px; padding: 2px 9px; border-radius: 99px; background: var(--bronze); color: #1d1a3a; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; }
 .song-map-fig { margin-top: 18px; display: grid; gap: 8px; }
 .songbar.map { padding: 0; flex-wrap: wrap; }
 .songbar.map .part { background: var(--riser-2); height: 30px; flex: 1 1 auto !important; min-width: max-content; }

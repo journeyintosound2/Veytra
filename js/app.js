@@ -264,11 +264,12 @@
     return out;
   }
 
-  function gridHtml(name, pat) {
+  function patName(l, n) { return (l.names && l.names[n]) || PATTERN_NAMES[n] || n; }
+  function gridHtml(name, pat, l) {
     var lanes = V.LANES.filter(function (l) { return pat[l]; });
     var steps = String(pat[lanes[0]]).replace(/[\s|]/g, '').length;
     var per = steps / 4;
-    var html = '<figure class="grid-fig"><figcaption>' + esc(PATTERN_NAMES[name] || name) + '</figcaption>' +
+    var html = '<figure class="grid-fig"><figcaption>' + esc(l ? patName(l, name) : PATTERN_NAMES[name] || name) + '</figcaption>' +
       '<div class="grid" style="--steps:' + steps + '">';
     lanes.forEach(function (l) {
       var s = String(pat[l]).replace(/[\s|]/g, '');
@@ -351,15 +352,16 @@
       '</div>' +
       playPanel +
       '<div class="lesson-grid">' +
-      '<section class="how panel"><h2>How to play it</h2><ol class="steps">' +
+      '<section class="how panel"><h2>How to play it</h2>' +
+      (l.skill ? '<p class="skill"><span>New skill</span> ' + esc(l.skill) + '</p>' : '') + '<ol class="steps">' +
       l.steps.map(function (s) { return '<li>' + esc(s) + '</li>'; }).join('') + '</ol>' +
       (l.tip ? '<p class="tip"><strong>Coach tip.</strong> ' + esc(l.tip) + '</p>' : '') +
       songMap +
       '</section>' +
       '<section class="pattern panel"><h2>' + (uniq.length > 1 ? 'The patterns' : 'The pattern') + '</h2>' +
-      '<div class="pattern-grid">' + uniq.map(function (n) { return gridHtml(n, l.patterns[n]); }).join('') + '</div>' +
+      '<div class="pattern-grid">' + uniq.map(function (n) { return gridHtml(n, l.patterns[n], l); }).join('') + '</div>' +
       (l.song ? '' : formText ? '<p class="muted small">' + formText + '</p>' :
-        '<p class="muted small">Bar order:</p><ol class="form-chips">' + l.form.map(function (n) { return '<li>' + esc(PATTERN_NAMES[n] || n) + '</li>'; }).join('') + '</ol>') +
+        '<p class="muted small">Bar order:</p><ol class="form-chips">' + l.form.map(function (n) { return '<li>' + esc(patName(l, n)) + '</li>'; }).join('') + '</ol>') +
       '</section></div>' +
       '</main>';
 
